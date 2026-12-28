@@ -1,0 +1,284 @@
+// Procedural Web Audio API sound synthesizer — cute animal noises with zero external audio dependencies.
+
+(function (globalScope) {
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.lastPlayTime = 0;
+    }
+
+    ensureContext() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    }
+
+    play(voiceType, eventType, volume) {
+      const vol = Math.max(0, Math.min(1, volume == null ? 0.6 : volume));
+      if (vol <= 0.01) return;
+
+      const nowMs = performance.now();
+      if (nowMs - this.lastPlayTime < 130) return; // Prevent audio spam
+      this.lastPlayTime = nowMs;
+
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+
+      const t = ctx.currentTime;
+      const gainScale = vol * 0.24;
+
+      if (eventType === 'scroll') {
+        this.playSoftPop(ctx, t, gainScale * 0.45, 520, 740);
+        return;
+      }
+      if (eventType === 'shake') {
+        this.playDizzy(ctx, t, gainScale * 0.85);
+        return;
+      }
+      if (eventType === 'rest') {
+        this.playSoftPop(ctx, t, gainScale * 0.35, 360, 250);
+        return;
+      }
+
+      switch (voiceType) {
+        case 'cat':
+          this.playMeow(ctx, t, gainScale, eventType === 'volume' ? 1.15 : 1.0);
+          break;
+        case 'cat_high':
+          this.playMeow(ctx, t, gainScale, eventType === 'volume' ? 1.32 : 1.18);
+          break;
+        case 'dog':
+          this.playYip(ctx, t, gainScale, eventType === 'volume' ? 1.12 : 1.0);
+          break;
+        case 'duck':
+          this.playQuack(ctx, t, gainScale);
+          break;
+        case 'spider':
+          this.playSpiderChirp(ctx, t, gainScale);
+          break;
+        case 'crab':
+          this.playCrabSnap(ctx, t, gainScale);
+          break;
+        case 'squeak':
+        default:
+          this.playSqueak(ctx, t, gainScale, eventType === 'volume' ? 1.18 : 1.0);
+          break;
+      }
+    }
+
+    playMeow(ctx, t, vol, pitchMult) {
+      // Expressive cute formant-filtered cat meow!
+      const osc = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'triangle';
+      osc2.type = 'sawtooth';
+
+      const base = (540 + (Math.random() - 0.5) * 70) * pitchMult;
+      osc.frequency.setValueAtTime(base * 0.82, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.26, t + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.72, t + 0.28);
+
+      osc2.frequency.setValueAtTime(base * 0.82 * 2, t);
+      osc2.frequency.exponentialRampToValueAtTime(base * 1.26 * 2, t + 0.08);
+      osc2.frequency.exponentialRampToValueAtTime(base * 0.72 * 2, t + 0.28);
+
+      filter.type = 'bandpass';
+      filter.Q.value = 3.2;
+      filter.frequency.setValueAtTime(900 * pitchMult, t);
+      filter.frequency.exponentialRampToValueAtTime(2100 * pitchMult, t + 0.09);
+      filter.frequency.exponentialRampToValueAtTime(1100 * pitchMult, t + 0.28);
+
+      const osc2Gain = ctx.createGain();
+      osc2Gain.gain.value = 0.22;
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol, t + 0.035);
+      gain.gain.exponentialRampToValueAtTime(vol * 0.65, t + 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.30);
+
+      osc.connect(filter);
+      osc2.connect(osc2Gain);
+      osc2Gain.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t);
+      osc2.start(t);
+      osc.stop(t + 0.32);
+      osc2.stop(t + 0.32);
+    }
+
+    playYip(ctx, t, vol, pitchMult) {
+      // Playful puppy yip
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sawtooth';
+      const base = (360 + (Math.random() - 0.5) * 40) * pitchMult;
+      osc.frequency.setValueAtTime(base * 0.85, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.48, t + 0.045);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.65, t + 0.14);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1700, t);
+      filter.frequency.exponentialRampToValueAtTime(650, t + 0.14);
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol * 0.9, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t);
+      osc.stop(t + 0.16);
+    }
+
+    playQuack(ctx, t, vol) {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sawtooth';
+      const base = 290 + Math.random() * 35;
+      osc.frequency.setValueAtTime(base * 1.15, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.82, t + 0.15);
+
+      filter.type = 'bandpass';
+      filter.Q.value = 4.5;
+      filter.frequency.setValueAtTime(1450, t);
+      filter.frequency.exponentialRampToValueAtTime(820, t + 0.15);
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol * 0.95, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t);
+      osc.stop(t + 0.18);
+    }
+
+    playSqueak(ctx, t, vol, pitchMult) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+
+      const base = (1150 + Math.random() * 180) * pitchMult;
+      osc.frequency.setValueAtTime(base * 0.85, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.38, t + 0.05);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.95, t + 0.11);
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol * 0.72, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    }
+
+    playSpiderChirp(ctx, t, vol) {
+      // Cute rapid double micro-chirp
+      [0, 0.065].forEach((offset, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        const f = idx === 0 ? 1500 : 1950;
+        osc.frequency.setValueAtTime(f, t + offset);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.25, t + offset + 0.045);
+
+        gain.gain.setValueAtTime(0.0001, t + offset);
+        gain.gain.linearRampToValueAtTime(vol * 0.55, t + offset + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.05);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t + offset);
+        osc.stop(t + offset + 0.055);
+      });
+    }
+
+    playCrabSnap(ctx, t, vol) {
+      // Crisp wooden clack snap
+      [0, 0.07].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(920, t + offset);
+        osc.frequency.exponentialRampToValueAtTime(280, t + offset + 0.035);
+
+        gain.gain.setValueAtTime(0.0001, t + offset);
+        gain.gain.linearRampToValueAtTime(vol * 0.75, t + offset + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.04);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t + offset);
+        osc.stop(t + offset + 0.045);
+      });
+    }
+
+    playDizzy(ctx, t, vol) {
+      // Cartoon wobbly dizzy trill
+      const osc = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(640, t);
+      osc.frequency.exponentialRampToValueAtTime(340, t + 0.36);
+
+      lfo.frequency.value = 18;
+      lfoGain.gain.value = 55;
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol * 0.65, t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t);
+      lfo.start(t);
+      osc.stop(t + 0.4);
+      lfo.stop(t + 0.4);
+    }
+
+    playSoftPop(ctx, t, vol, startFreq, endFreq) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(startFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, t + 0.07);
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol * 0.55, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    }
+  }
+
+  globalScope.MeowSound = new SoundEngine();
+})(typeof window !== 'undefined' ? window : globalThis);

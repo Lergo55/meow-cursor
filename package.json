@@ -1,0 +1,65 @@
+{
+  "name": "meow-cursor",
+  "version": "2.0.0",
+  "description": "Free, offline, open-source animated sticker-style desktop pet cursor companion for Windows — 16 animals, custom colors, sounds, and interactive reactions.",
+  "author": "Lergo55",
+  "license": "MIT",
+  "homepage": "https://github.com/Lergo55/meow-cursor",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Lergo55/meow-cursor.git"
+  },
+  "main": "src/main/index.js",
+  "scripts": {
+    "build:hook": "powershell -ExecutionPolicy Bypass -File scripts/build-hook.ps1",
+    "build:icon": "node scripts/make-icon.js",
+    "build:exe": "npm run build:hook && npm run build:icon && electron-builder --win portable",
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.meowcursor.app",
+    "productName": "MeowCursor",
+    "copyright": "Copyright © 2026 MeowCursor Contributors (MIT License)",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "native/bin",
+        "to": "native/bin",
+        "filter": [
+          "win-hook.exe"
+        ]
+      },
+      {
+        "from": "presets",
+        "to": "presets"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "MeowCursor-${version}-Portable.exe"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "format": "meow-cursor-pet-v1",
+  "nameEn": "Matcha Cat",
+  "nameZh": "抹茶小猫",
+  "archetype": "cat",
+  "pattern": "tabby",
+  "voice": "cat",
+  "primaryColor": "#8cb87c",
+  "secondaryColor": "#537a47",
+  "eyeRingColor": "#f7dc6f",
+  "shading": true,
+  "outlineEnabled": true
+}
