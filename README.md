@@ -1,5 +1,7 @@
 # MeowCursor 🐾
 
+> Apple 芯片 Mac 用户请参阅 [macOS 构建和使用说明](MAC.md)。
+
 <p align="center">
   <strong>免费、开源、100% 本地离线运行的 Windows 3D 软陶动态宠物指针应用（v2.1）</strong><br/>
   <em>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows</em>

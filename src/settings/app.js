@@ -64,6 +64,25 @@
   // DOM helpers
   const $ = (id) => document.getElementById(id);
 
+  if (window.meowAPI?.mac) {
+    $('showEverywhereTitle').closest('.setting-row').style.display = 'none';
+    I18N.zh.states.volume = { label: '音量', desc: '输出音量改变时跳起' };
+    I18N.en.states.volume = { label: 'Volume', desc: 'Jumps when output volume changes' };
+    Object.assign(I18N.zh, {
+      toggleActiveReplace: '已开启',
+      trayHint: '关闭窗口后宠物会继续运行。点击菜单栏的猫咪图标可重新打开。',
+      startWithWinDesc: '登录 macOS 时自动运行',
+      cursorIntro: '选择自定义指针时会尝试隐藏系统指针',
+      showInScreenshotsDesc: '关闭后尝试隐藏，部分截图和录屏工具仍可捕获'
+    });
+    Object.assign(I18N.en, {
+      toggleActiveReplace: 'On, with pointer marker',
+      startWithWinTitle: 'Start at login',
+      cursorIntro: 'Custom markers try to hide the system pointer',
+      showInScreenshotsDesc: 'Some capture tools may still show the pet when off'
+    });
+  }
+
   function t() {
     return I18N[settings.language] || I18N.zh;
   }
@@ -1426,6 +1445,7 @@
 
       const parts = [];
       if (e.ctrlKey) parts.push('Control');
+      if (window.meowAPI?.mac && e.metaKey) parts.push('Command');
       if (e.altKey) parts.push('Alt');
       if (e.shiftKey) parts.push('Shift');
       const keyName = e.key.length === 1 ? e.key.toUpperCase() : e.key;

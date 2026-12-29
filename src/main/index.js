@@ -15,6 +15,9 @@ const {
 const { DEFAULT_SETTINGS } = require('../shared/config');
 const { createCatIconPng } = require('./trayIcon');
 
+const mac = process.platform === 'darwin';
+const helperName = mac ? 'mac-hook' : 'win-hook.exe';
+
 // Prevent multiple instances
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -61,7 +64,7 @@ function saveSettings() {
   }
 }
 
-// ==================== NATIVE WIN32 HOOK & CURSOR HELPER ====================
+// ==================== NATIVE HOOK & CURSOR HELPER ====================
 function sendHookCommand(cmd) {
   if (hookProc && hookProc.stdin && !hookProc.killed && hookProc.stdin.writable) {
     try {
@@ -85,6 +88,7 @@ function getNativeHwndString(win) {
 }
 
 function syncOverlayHwndsToHook() {
+  if (mac) return;
   const hwnds = overlayWindows
     .map((w) => getNativeHwndString(w))
     .filter(Boolean);
@@ -97,7 +101,7 @@ function syncOverlayHwndsToHook() {
 function syncSystemCursorVisibility() {
   const shouldHideOsCursor = primaryOverlayReady && settings.enabled && settings.pointerMode !== 'own';
   sendHookCommand(shouldHideOsCursor ? 'CURSOR_HIDE' : 'CURSOR_RESTORE');
-  sendHookCommand(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
+  if (!mac) sendHookCommand(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
 }
 
 function broadcastHookEvent(payload) {
@@ -109,6 +113,7 @@ function broadcastHookEvent(payload) {
 }
 
 function convertPhysicalPoint(px, py) {
+  if (mac) return { x: px, y: py };
   try {
     return screen.screenToDipPoint({ x: px, y: py });
   } catch (_) {
@@ -118,8 +123,8 @@ function convertPhysicalPoint(px, py) {
 
 function startNativeHook() {
   const exePath = app.isPackaged
-    ? path.join(process.resourcesPath, 'native', 'bin', 'win-hook.exe')
-    : path.join(__dirname, '..', '..', 'native', 'bin', 'win-hook.exe');
+    ? path.join(process.resourcesPath, 'native', 'bin', helperName)
+    : path.join(__dirname, '..', '..', 'native', 'bin', helperName);
   if (!fs.existsSync(exePath)) {
     console.error('[MeowCursor] Native hook executable not found at:', exePath);
     return;
@@ -130,6 +135,7 @@ function startNativeHook() {
     windowsHide: true
   });
 
+  hookProc.stdin.on('error', err => console.error(helperName, err));
   let stdoutBuffer = '';
   let lastMoveSendMs = 0;
   let trailingMoveLine = null;
@@ -185,8 +191,9 @@ function startNativeHook() {
     }
   });
 
+  hookProc.on('error', err => console.error(helperName, err));
   hookProc.stderr.on('data', (chunk) => {
-    console.error('[win-hook stderr]', chunk.toString('utf8'));
+    console.error('[native helper]', chunk.toString('utf8'));
   });
 
   hookProc.on('exit', () => {
@@ -240,6 +247,7 @@ function handleHookLine(line) {
 
 function stopNativeHook() {
   if (!hookProc) return;
+
   try {
     sendHookCommand('CURSOR_RESTORE');
     sendHookCommand('QUIT');
@@ -255,6 +263,8 @@ function stopNativeHook() {
 
 // ==================== MULTI-MONITOR OVERLAY WINDOWS ====================
 function destroyOverlayWindows() {
+  primaryOverlayReady = false;
+  syncSystemCursorVisibility();
   for (const win of overlayWindows) {
     try {
       if (win && !win.isDestroyed()) win.destroy();
@@ -303,6 +313,7 @@ function createOverlayWindows() {
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     win.setContentProtection(!settings.showInScreenshots);
 
+    if (mac) win.setBounds(d.bounds);
     const query = `?x=${x}&y=${y}&w=${width}&h=${height}&primary=${isPrimary ? '1' : '0'}`;
     win.loadFile(path.join(__dirname, '..', 'overlay', 'overlay.html'), {
       search: query
@@ -323,6 +334,12 @@ function createOverlayWindows() {
       }
     });
 
+    if (mac) {
+      win.webContents.on('render-process-gone', () => {
+        primaryOverlayReady = false;
+        applySettingsPatch({ pointerMode: 'own' });
+      });
+    }
     overlayWindows.push(win);
   }
 }
@@ -378,7 +395,7 @@ function createSettingsWindow() {
 function updateTrayMenu() {
   if (!tray) return;
   const zh = settings.language !== 'en';
-  const iconBuf = createCatIconPng(32, !settings.enabled);
+  const iconBuf = createCatIconPng(mac ? 18 : 32, !settings.enabled);
   tray.setImage(nativeImage.createFromBuffer(iconBuf));
   tray.setToolTip(
     zh
@@ -399,7 +416,7 @@ function updateTrayMenu() {
     },
     {
       label: zh ? '恢复系统原指针' : 'Restore System Cursor',
-      click: () => sendHookCommand('CURSOR_FORCE_RESTORE')
+      click: () => mac ? applySettingsPatch({ pointerMode: 'own' }) : sendHookCommand('CURSOR_FORCE_RESTORE')
     },
     { type: 'separator' },
     {
@@ -411,9 +428,9 @@ function updateTrayMenu() {
 }
 
 function createTray() {
-  const iconImg = nativeImage.createFromBuffer(createCatIconPng(32, !settings.enabled));
+  const iconImg = nativeImage.createFromBuffer(createCatIconPng(mac ? 18 : 32, !settings.enabled));
   tray = new Tray(iconImg);
-  tray.on('click', () => {
+  if (!mac) tray.on('click', () => {
     if (settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.isVisible()) {
       settingsWindow.focus();
     } else {
@@ -515,7 +532,7 @@ ipcMain.on('window:hide', () => {
   if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.hide();
 });
 ipcMain.on('app:quit', () => quitCleanly());
-ipcMain.on('cursor:restore', () => sendHookCommand('CURSOR_FORCE_RESTORE'));
+ipcMain.on('cursor:restore', () => mac ? applySettingsPatch({ pointerMode: 'own' }) : sendHookCommand('CURSOR_FORCE_RESTORE'));
 
 // ==================== LIFECYCLE ====================
 app.on('second-instance', () => {
@@ -523,6 +540,18 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+  if (mac) {
+    settings.pointerMode = 'own';
+    // Electron supplies screen coordinates in logical points across Retina displays.
+    const track = () => {
+      if (!settings.enabled || isQuitting) return;
+      const { x, y } = screen.getCursorScreenPoint();
+      if (lastCursorDip?.x !== x || lastCursorDip?.y !== y) handleHookLine(`M ${x} ${y}`);
+    };
+    track();
+    setInterval(track, 16);
+    app.on('activate', createSettingsWindow);
+  }
   loadSettings();
   createOverlayWindows();
   createSettingsWindow();
@@ -543,7 +572,7 @@ app.whenReady().then(() => {
   screen.on('display-metrics-changed', rebuildOverlays);
 
   // Periodically assert screen-saver topmost Z-order (e.g. above Windows Taskbar)
-  topmostInterval = setInterval(() => {
+  if (!mac) topmostInterval = setInterval(() => {
     if (!settings.enabled || isQuitting) return;
     for (const win of overlayWindows) {
       if (win && !win.isDestroyed()) {
