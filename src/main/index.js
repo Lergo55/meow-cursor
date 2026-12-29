@@ -70,9 +70,34 @@ function sendHookCommand(cmd) {
   }
 }
 
+function getNativeHwndString(win) {
+  try {
+    if (!win || win.isDestroyed()) return null;
+    const buf = win.getNativeWindowHandle();
+    if (!buf || buf.length < 4) return null;
+    if (buf.length >= 8) {
+      return buf.readBigUInt64LE(0).toString();
+    }
+    return String(buf.readUInt32LE(0));
+  } catch (_) {
+    return null;
+  }
+}
+
+function syncOverlayHwndsToHook() {
+  const hwnds = overlayWindows
+    .map((w) => getNativeHwndString(w))
+    .filter(Boolean);
+  if (hwnds.length > 0) {
+    sendHookCommand('OVERLAY_HWNDS ' + hwnds.join(','));
+  }
+  sendHookCommand(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
+}
+
 function syncSystemCursorVisibility() {
   const shouldHideOsCursor = primaryOverlayReady && settings.enabled && settings.pointerMode !== 'own';
   sendHookCommand(shouldHideOsCursor ? 'CURSOR_HIDE' : 'CURSOR_RESTORE');
+  sendHookCommand(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
 }
 
 function broadcastHookEvent(payload) {
@@ -106,14 +131,57 @@ function startNativeHook() {
   });
 
   let stdoutBuffer = '';
+  let lastMoveSendMs = 0;
+  let trailingMoveLine = null;
+  let trailingMoveTimer = null;
+
+  function flushTrailingMove() {
+    trailingMoveTimer = null;
+    if (trailingMoveLine) {
+      const lineToSend = trailingMoveLine;
+      trailingMoveLine = null;
+      lastMoveSendMs = Date.now();
+      handleHookLine(lineToSend);
+    }
+  }
+
   hookProc.stdout.on('data', (chunk) => {
     stdoutBuffer += chunk.toString('utf8');
     let nlIndex;
+    let pendingMoveLine = null;
     while ((nlIndex = stdoutBuffer.indexOf('\n')) !== -1) {
       const line = stdoutBuffer.slice(0, nlIndex).trim();
       stdoutBuffer = stdoutBuffer.slice(nlIndex + 1);
       if (!line) continue;
-      handleHookLine(line);
+      // Coalesce burst mouse-move lines within the same chunk so IPC never queues up on high-Hz mice
+      if (line.startsWith('M ')) {
+        pendingMoveLine = line;
+      } else {
+        if (pendingMoveLine || trailingMoveLine) {
+          const lineToSend = pendingMoveLine || trailingMoveLine;
+          pendingMoveLine = null;
+          trailingMoveLine = null;
+          if (trailingMoveTimer) { clearTimeout(trailingMoveTimer); trailingMoveTimer = null; }
+          lastMoveSendMs = Date.now();
+          handleHookLine(lineToSend);
+        }
+        handleHookLine(line);
+      }
+    }
+    if (pendingMoveLine) {
+      const now = Date.now();
+      const elapsed = now - lastMoveSendMs;
+      if (elapsed >= 6) {
+        if (trailingMoveTimer) { clearTimeout(trailingMoveTimer); trailingMoveTimer = null; }
+        trailingMoveLine = null;
+        lastMoveSendMs = now;
+        handleHookLine(pendingMoveLine);
+      } else {
+        trailingMoveLine = pendingMoveLine;
+        if (!trailingMoveTimer) {
+          trailingMoveTimer = setTimeout(flushTrailingMove, Math.max(1, 6 - elapsed));
+        }
+      }
     }
   });
 
@@ -136,6 +204,7 @@ function handleHookLine(line) {
   const code = parts[0];
 
   if (code === 'READY') {
+    syncOverlayHwndsToHook();
     syncSystemCursorVisibility();
     return;
   }
@@ -246,6 +315,7 @@ function createOverlayWindows() {
         if (lastCursorDip) {
           win.webContents.send('hook:event', { type: 'move', x: lastCursorDip.x, y: lastCursorDip.y });
         }
+        syncOverlayHwndsToHook();
         if (isPrimary) {
           primaryOverlayReady = true;
           syncSystemCursorVisibility();

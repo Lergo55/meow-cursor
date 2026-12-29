@@ -19,7 +19,7 @@
       return this.ctx;
     }
 
-    play(voiceType, eventType, volume) {
+    play(voiceType, eventType, volume, pointerTheme) {
       const vol = Math.max(0, Math.min(1, volume == null ? 0.6 : volume));
       if (vol <= 0.01) return;
 
@@ -32,6 +32,10 @@
 
       const t = ctx.currentTime;
       const gainScale = vol * 0.24;
+
+      if (eventType === 'click' && pointerTheme) {
+        this.playPropAccent(ctx, t, gainScale * 0.55, pointerTheme);
+      }
 
       if (eventType === 'scroll') {
         this.playSoftPop(ctx, t, gainScale * 0.45, 520, 740);
@@ -277,6 +281,34 @@
       gain.connect(ctx.destination);
       osc.start(t);
       osc.stop(t + 0.09);
+    }
+
+    playPropAccent(ctx, t, vol, theme) {
+      if (theme === 'bell') {
+        // Crystalline cat-collar bell jingle!
+        [1760, 2637].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t + idx * 0.02);
+          gain.gain.setValueAtTime(0.0001, t + idx * 0.02);
+          gain.gain.linearRampToValueAtTime(vol * (idx === 0 ? 0.6 : 0.35), t + idx * 0.02 + 0.006);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.02 + 0.24);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t + idx * 0.02);
+          osc.stop(t + idx * 0.02 + 0.25);
+        });
+      } else if (theme === 'droplet' || theme === 'shell') {
+        // Cute water bloop!
+        this.playSoftPop(ctx, t, vol * 0.85, 420, 1080);
+      } else if (theme === 'bone' || theme === 'carrot' || theme === 'seed' || theme === 'fish' || theme === 'bamboo' || theme === 'berry' || theme === 'yuzu') {
+        // Soft happy nibble pop
+        this.playSoftPop(ctx, t + 0.03, vol * 0.65, 620, 380);
+      } else if (theme === 'yarn' || theme === 'web') {
+        // Playful elastic string twang
+        this.playSoftPop(ctx, t, vol * 0.5, 320, 560);
+      }
     }
   }
 

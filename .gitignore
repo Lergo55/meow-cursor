@@ -1,6 +1,7 @@
 node_modules/
 dist/
 native/bin/
+promo/
 *.log
 npm-debug.log*
 .DS_Store

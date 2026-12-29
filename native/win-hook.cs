@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -43,10 +44,43 @@ namespace MeowCursorHook
 
         private const uint CURSOR_SHOWING = 0x00000001;
 
+        // Z-order / Extended style constants to stay above Taskbar & context menus without stealing focus
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+        private const uint SWP_NOOWNERZORDER = 0x0200;
+        private const uint SWP_NOSENDCHANGING = 0x0400;
+        private const uint GW_HWNDPREV = 3;
+
+        private const int GWL_EXSTYLE = -20;
+        private const int WS_EX_TOPMOST = 0x00000008;
+        private const int WS_EX_TRANSPARENT = 0x00000020;
+        private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int WS_EX_LAYERED = 0x00080000;
+        private const int WS_EX_NOACTIVATE = 0x08000000;
+
+        // WinEvent hooks for instant reaction when right-click menus or taskbar popups appear
+        private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+        private const uint EVENT_SYSTEM_MENUSTART = 0x0004;
+        private const uint EVENT_SYSTEM_MENUPOPUPSTART = 0x0006;
+        private const uint EVENT_SYSTEM_MENUPOPUPEND = 0x0007;
+        private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+        private const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+
         private static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new IntPtr(-4);
 
         private delegate IntPtr LowLevelHookProc(int nCode, IntPtr wParam, IntPtr lParam);
         private delegate bool ConsoleCtrlHandlerDelegate(int ctrlType);
+        private delegate void WinEventDelegate(
+            IntPtr hWinEventHook,
+            uint eventType,
+            IntPtr hwnd,
+            int idObject,
+            int idChild,
+            uint dwEventThread,
+            uint dwmsEventTime);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct POINT
@@ -104,6 +138,41 @@ namespace MeowCursorHook
 
         [DllImport("user32.dll")]
         private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetWinEventHook(
+            uint eventMin,
+            uint eventMax,
+            IntPtr hmodWinEventProc,
+            WinEventDelegate lpfnWinEventProc,
+            uint idProcess,
+            uint idThread,
+            uint dwFlags);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern IntPtr GetModuleHandle(string lpModuleName);
@@ -166,14 +235,24 @@ namespace MeowCursorHook
 
         private static IntPtr _mouseHook = IntPtr.Zero;
         private static IntPtr _keyHook = IntPtr.Zero;
+        private static IntPtr _winEventHook = IntPtr.Zero;
         private static LowLevelHookProc _mouseProc;
         private static LowLevelHookProc _keyProc;
+        private static WinEventDelegate _winEventProc;
         private static ConsoleCtrlHandlerDelegate _ctrlHandler;
 
         private static uint _mainThreadId;
         private static volatile bool _running = true;
         private static volatile bool _cursorHidden = false;
+        private static volatile bool _overlaysActive = true;
         private static readonly object _cursorLock = new object();
+
+        // Registered overlay HWNDs to keep cleanly above Taskbar, Start Menu, and Context Menus
+        private static readonly object _overlayLock = new object();
+        private static IntPtr[] _overlayHwnds = new IntPtr[0];
+        private static readonly HashSet<long> _overlayHwndSet = new HashSet<long>();
+        private static long _lastLiftTicks = 0;
+        private static readonly long _minLiftIntervalTicks = (Stopwatch.Frequency * 20) / 1000; // max 50Hz
 
         private static IntPtr _blankCursorTemplate = IntPtr.Zero;
         private static IntPtr _hIBeam = IntPtr.Zero;
@@ -182,10 +261,12 @@ namespace MeowCursorHook
 
         private static readonly ConcurrentQueue<string> _outQueue = new ConcurrentQueue<string>();
         private static readonly AutoResetEvent _outSignal = new AutoResetEvent(false);
+        private static readonly AutoResetEvent _liftSignal = new AutoResetEvent(false);
 
         private static readonly Stopwatch _sw = Stopwatch.StartNew();
         private static long _lastMoveTicks = 0;
-        private static readonly long _moveIntervalTicks = (Stopwatch.Frequency * 7) / 1000; // ~7ms (~140Hz max)
+        // ~4ms (~250Hz) for ultra-snappy high-refresh-rate tracking
+        private static readonly long _moveIntervalTicks = (Stopwatch.Frequency * 4) / 1000;
 
         private static void Enqueue(string line)
         {
@@ -218,6 +299,152 @@ namespace MeowCursorHook
                 LoadCursor(IntPtr.Zero, new IntPtr((int)OCR_SIZENS)),
                 LoadCursor(IntPtr.Zero, new IntPtr((int)OCR_SIZEALL))
             };
+        }
+
+        private static void SetOverlayHwnds(string arg)
+        {
+            List<IntPtr> list = new List<IntPtr>();
+            if (!string.IsNullOrEmpty(arg))
+            {
+                string[] parts = arg.Split(new char[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    long val;
+                    if (long.TryParse(parts[i], out val) && val != 0)
+                    {
+                        IntPtr h = new IntPtr(val);
+                        if (IsWindow(h))
+                        {
+                            // Guarantee non-activating click-through topmost style so menus never close
+                            int ex = GetWindowLong(h, GWL_EXSTYLE);
+                            int desired = ex | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                            if (desired != ex)
+                            {
+                                SetWindowLong(h, GWL_EXSTYLE, desired);
+                            }
+                            list.Add(h);
+                        }
+                    }
+                }
+            }
+
+            lock (_overlayLock)
+            {
+                _overlayHwnds = list.ToArray();
+                _overlayHwndSet.Clear();
+                for (int i = 0; i < _overlayHwnds.Length; i++)
+                {
+                    _overlayHwndSet.Add(_overlayHwnds[i].ToInt64());
+                }
+            }
+            RequestImmediateLift();
+        }
+
+        private static void RequestImmediateLift()
+        {
+            if (!_running || !_overlaysActive) return;
+            _liftSignal.Set();
+        }
+
+        private static bool NeedsTopmostLift(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) return false;
+
+            // Walk upward in Z-order: if ANY visible window outside our overlay set is above us, lift!
+            IntPtr prev = GetWindow(hwnd, GW_HWNDPREV);
+            int guard = 0;
+            while (prev != IntPtr.Zero && guard < 24)
+            {
+                guard++;
+                if (!_overlayHwndSet.Contains(prev.ToInt64()) && IsWindowVisible(prev))
+                {
+                    return true;
+                }
+                prev = GetWindow(prev, GW_HWNDPREV);
+            }
+            return false;
+        }
+
+        private static void LiftOverlaysIfNeeded(bool force)
+        {
+            if (!_overlaysActive) return;
+            IntPtr[] hwnds;
+            lock (_overlayLock)
+            {
+                hwnds = _overlayHwnds;
+            }
+            if (hwnds == null || hwnds.Length == 0) return;
+
+            long now = _sw.ElapsedTicks;
+            if (!force && (now - _lastLiftTicks < _minLiftIntervalTicks)) return;
+
+            bool liftedAny = false;
+            for (int i = 0; i < hwnds.Length; i++)
+            {
+                IntPtr h = hwnds[i];
+                if (h == IntPtr.Zero || !IsWindow(h)) continue;
+                if (force || NeedsTopmostLift(h))
+                {
+                    SetWindowPos(
+                        h,
+                        HWND_TOPMOST,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);
+                    liftedAny = true;
+                }
+            }
+            if (liftedAny)
+            {
+                _lastLiftTicks = _sw.ElapsedTicks;
+            }
+        }
+
+        private static void TopmostGuardLoop()
+        {
+            while (_running)
+            {
+                bool signaled = _liftSignal.WaitOne(35);
+                if (!_running) break;
+                if (!_overlaysActive) continue;
+
+                try
+                {
+                    if (signaled)
+                    {
+                        // Menu popups / taskbar clicks often finish creating their popup HWND 15-60ms after the click/event
+                        LiftOverlaysIfNeeded(true);
+                        Thread.Sleep(24);
+                        if (_running && _overlaysActive) LiftOverlaysIfNeeded(false);
+                        Thread.Sleep(45);
+                        if (_running && _overlaysActive) LiftOverlaysIfNeeded(false);
+                    }
+                    else
+                    {
+                        LiftOverlaysIfNeeded(false);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static void WinEventCallback(
+            IntPtr hWinEventHook,
+            uint eventType,
+            IntPtr hwnd,
+            int idObject,
+            int idChild,
+            uint dwEventThread,
+            uint dwmsEventTime)
+        {
+            if (eventType == EVENT_SYSTEM_MENUPOPUPSTART ||
+                eventType == EVENT_SYSTEM_MENUSTART ||
+                eventType == EVENT_SYSTEM_FOREGROUND)
+            {
+                RequestImmediateLift();
+            }
         }
 
         private static void EnsureBlankCursorTemplate()
@@ -293,15 +520,19 @@ namespace MeowCursorHook
                     case WM_LBUTTONDOWN:
                         _lastMoveTicks = _sw.ElapsedTicks;
                         Enqueue("D 0 " + info.pt.x + " " + info.pt.y);
+                        RequestImmediateLift();
                         break;
                     case WM_LBUTTONUP:
                         Enqueue("U 0 " + info.pt.x + " " + info.pt.y);
+                        RequestImmediateLift();
                         break;
                     case WM_RBUTTONDOWN:
                         Enqueue("D 2 " + info.pt.x + " " + info.pt.y);
+                        RequestImmediateLift();
                         break;
                     case WM_RBUTTONUP:
                         Enqueue("U 2 " + info.pt.x + " " + info.pt.y);
+                        RequestImmediateLift();
                         break;
                     case WM_MBUTTONDOWN:
                         Enqueue("D 1 " + info.pt.x + " " + info.pt.y);
@@ -354,6 +585,7 @@ namespace MeowCursorHook
             _running = false;
             RestoreSystemCursor();
             _outSignal.Set();
+            _liftSignal.Set();
             if (_mainThreadId != 0)
             {
                 PostThreadMessage(_mainThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
@@ -373,7 +605,7 @@ namespace MeowCursorHook
                     }
                     Console.Out.Flush();
                     if (!_running) break;
-                    _outSignal.WaitOne(50);
+                    _outSignal.WaitOne(40);
                 }
             }
             catch
@@ -401,6 +633,19 @@ namespace MeowCursorHook
                     else if (cmd == "CURSOR_FORCE_RESTORE")
                     {
                         ForceRestoreSystemCursor();
+                    }
+                    else if (cmd.StartsWith("OVERLAY_HWNDS "))
+                    {
+                        SetOverlayHwnds(cmd.Substring("OVERLAY_HWNDS ".Length));
+                    }
+                    else if (cmd == "OVERLAY_ACTIVE")
+                    {
+                        _overlaysActive = true;
+                        RequestImmediateLift();
+                    }
+                    else if (cmd == "OVERLAY_PAUSED")
+                    {
+                        _overlaysActive = false;
                     }
                     else if (cmd == "PING")
                     {
@@ -479,7 +724,6 @@ namespace MeowCursorHook
             }
             catch
             {
-                // Parent already exited
             }
             finally
             {
@@ -493,7 +737,6 @@ namespace MeowCursorHook
             CacheStandardCursors();
             _mainThreadId = GetCurrentThreadId();
 
-            // Safety nets to guarantee system cursor is always restored on exit
             AppDomain.CurrentDomain.ProcessExit += delegate { RestoreSystemCursor(); };
             _ctrlHandler = delegate(int ctrlType)
             {
@@ -502,7 +745,6 @@ namespace MeowCursorHook
             };
             SetConsoleCtrlHandler(_ctrlHandler, true);
 
-            // Optional parent PID watchdog
             if (args != null && args.Length > 0)
             {
                 int parentPid;
@@ -526,12 +768,25 @@ namespace MeowCursorHook
             cursorPoller.IsBackground = true;
             cursorPoller.Start();
 
+            Thread topmostGuard = new Thread(TopmostGuardLoop);
+            topmostGuard.IsBackground = true;
+            topmostGuard.Start();
+
             _mouseProc = MouseHookCallback;
             _keyProc = KeyHookCallback;
+            _winEventProc = WinEventCallback;
 
             IntPtr hMod = GetModuleHandle(null);
             _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc, hMod, 0);
             _keyHook = SetWindowsHookEx(WH_KEYBOARD_LL, _keyProc, hMod, 0);
+            _winEventHook = SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_MENUPOPUPEND,
+                IntPtr.Zero,
+                _winEventProc,
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 
             POINT initialPt;
             if (GetCursorPos(out initialPt))
@@ -549,6 +804,11 @@ namespace MeowCursorHook
 
             RestoreSystemCursor();
 
+            if (_winEventHook != IntPtr.Zero)
+            {
+                UnhookWinEvent(_winEventHook);
+                _winEventHook = IntPtr.Zero;
+            }
             if (_mouseHook != IntPtr.Zero)
             {
                 UnhookWindowsHookEx(_mouseHook);

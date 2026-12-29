@@ -1,27 +1,58 @@
-// Reactive desktop pet state machine with oscillation-free chase physics and distance-driven walk cycles.
+// High-responsiveness desktop pet state machine with snappy radial follow,
+// smooth continuous pose blending (zero popping), and 2nd-order spring secondary motion.
 
 (function (globalScope) {
+  function expLerp(current, target, rate, dt) {
+    return current + (target - current) * (1 - Math.exp(-rate * dt));
+  }
+
   class PetStateMachine {
     constructor(options) {
       const opts = options || {};
       this.cursorX = opts.initialX || 400;
       this.cursorY = opts.initialY || 300;
-      this.petX = this.cursorX + 44;
-      this.petY = this.cursorY + 14;
+      this.petX = this.cursorX + 38;
+      this.petY = this.cursorY + 12;
       this.vx = 0;
       this.vy = 0;
+      this.prevVx = 0;
+      this.prevVy = 0;
 
-      // Default art faces LEFT (-X): facing = +1 means looking LEFT, -1 means looking RIGHT
+      // Default art faces LEFT (-X): facing = +1 looks LEFT, -1 looks RIGHT
       this.facing = 1;
-      this.visualFacing = 1;
+      this.visualFacing = 1; // Smooth continuous 3D turn spin (+1 <-> -1)
       this.lastFlipMs = 0;
+      this.turnBounce = 0;
 
       this.mode = 'idle'; // idle | move | click | drag | scroll | shake | rest | volume
+      this.prevMode = 'idle';
+      this.poseBlend = 1; // 0..1 smooth transition crossfade between prevMode and mode
+      this.posePop = 0;   // Elastic claymation squash/overshoot impulse on pose change
       this.time = 0;
       this.walkPhase = 0;
       this.rollAngle = 0;
       this.rollVelocity = 0;
       this.moveHoldTimer = 0;
+
+      // Continuous smooth animation blend weights (0..1) — eliminates jarring pose pops!
+      this.walkBlend = 0;
+      this.restBlend = 0;
+      this.scrollBlend = 0;
+      this.dizzyBlend = 0;
+      this.dragBlend = 0;
+      this.leanAngle = 0;
+
+      // Squash & stretch + secondary 2nd-order clay spring inertia (head bend, tail, ears)
+      this.landingSquash = 0;
+      this.peakWalkSpeed = 0;
+      this.bodyBendX = 0;
+      this.bodyBendVelX = 0;
+      this.tailLagX = 0;
+      this.tailLagY = 0;
+      this.tailVelX = 0;
+      this.tailVelY = 0;
+      this.earSpringY = 0;
+      this.earVelY = 0;
 
       this.lastMoveMs = performance.now();
       this.isMouseDown = false;
@@ -30,19 +61,29 @@
       this.isDragging = false;
       this.dragVx = 0;
       this.dragVy = 0;
+      this.dragSwingAngle = 0;
+      this.dragSwingVel = 0;
 
       // Action timers
       this.clickTimer = 0;
-      this.clickDuration = 0.42;
+      this.clickDuration = 0.38;
       this.clickPulse = 0;
+
+      // Toy / prop interactive physics (spin impulse, playful idle poke, particle burst timer)
+      this.propInteractTimer = 0;
+      this.propInteractDuration = 0.58;
+      this.propSpin = 0;
+      this.propSpinVel = 0;
+      this.propWiggle = 0;
+      this.nextIdlePokeMs = performance.now() + 2200;
 
       this.scrollTimer = 0;
       this.shakeTimer = 0;
       this.volumeTimer = 0;
-      this.volumeDuration = 0.78;
+      this.volumeDuration = 0.74;
       this.volumeKind = 'up';
 
-      // Shake detector (counts rapid horizontal or vertical reversals)
+      // Shake detector (rapid reversals on X or Y axis)
       this.lastDxSign = 0;
       this.lastDySign = 0;
       this.reversalTimes = [];
@@ -61,8 +102,8 @@
         volume: true
       };
 
-      this.restDelayMs = opts.restDelayMs || 5500;
-      this.stopRadius = opts.stopRadius || 42;
+      this.restDelayMs = opts.restDelayMs || 5200;
+      this.stopRadius = opts.stopRadius || 36;
       this.onSoundEvent = opts.onSoundEvent || null;
     }
 
@@ -74,7 +115,8 @@
 
     setScale(scale) {
       const sc = Math.max(0.5, Math.min(2.0, scale || 1.0));
-      this.stopRadius = Math.round(34 * sc + 10);
+      // Tight, responsive leash radius so the pet feels closely connected ("跟手")
+      this.stopRadius = Math.round(28 * sc + 8);
     }
 
     setCursor(x, y, nowMs) {
@@ -86,41 +128,39 @@
       this.cursorX = x;
       this.cursorY = y;
 
-      // Ignore 1-2px optical mouse sensor micro-jitter while resting
+      // Ignore tiny 1-2px optical sensor jitter while asleep
       const wakeDist = Math.hypot(x - this.lastWakeX, y - this.lastWakeY);
-      const wakeThreshold = this.mode === 'rest' ? 8 : 2;
+      const wakeThreshold = this.mode === 'rest' ? 7 : 1.5;
       if (wakeDist >= wakeThreshold) {
         this.lastMoveMs = t;
         this.lastWakeX = x;
         this.lastWakeY = y;
       }
 
-      // Track drag velocity while dragging
       if (this.isMouseDown && this.actions.drag) {
         const dragDist = Math.hypot(x - this.mouseDownX, y - this.mouseDownY);
-        if (dragDist > 8) {
+        if (dragDist > 7) {
           this.isDragging = true;
         }
-        this.dragVx = this.dragVx * 0.65 + dx * 0.35;
-        this.dragVy = this.dragVy * 0.65 + dy * 0.35;
+        this.dragVx = this.dragVx * 0.6 + dx * 0.4;
+        this.dragVy = this.dragVy * 0.6 + dy * 0.4;
       }
 
-      // Shake detector: rapid direction reversals on either X or Y axis
       if (this.actions.shake) {
         let reversed = false;
-        if (Math.abs(dx) > 14) {
+        if (Math.abs(dx) > 13) {
           const sx = dx > 0 ? 1 : -1;
           if (this.lastDxSign !== 0 && sx !== this.lastDxSign) reversed = true;
           this.lastDxSign = sx;
         }
-        if (!reversed && Math.abs(dy) > 14) {
+        if (!reversed && Math.abs(dy) > 13) {
           const sy = dy > 0 ? 1 : -1;
           if (this.lastDySign !== 0 && sy !== this.lastDySign) reversed = true;
           this.lastDySign = sy;
         }
         if (reversed) {
           this.reversalTimes.push(t);
-          while (this.reversalTimes.length > 0 && t - this.reversalTimes[0] > 560) {
+          while (this.reversalTimes.length > 0 && t - this.reversalTimes[0] > 540) {
             this.reversalTimes.shift();
           }
           if (this.reversalTimes.length >= 4 && this.shakeTimer <= 0.15) {
@@ -154,10 +194,16 @@
 
       if (this.actions.click && this.shakeTimer <= 0) {
         this.clickTimer = this.clickDuration;
-        // Face toward the click spot cleanly when swatting
+        this.propInteractTimer = this.propInteractDuration;
+        this.propSpinVel = (this.facing >= 0 ? -1 : 1) * 16;
+        this.propWiggle = 1.0;
         const toClickX = this.cursorX - this.petX;
-        if (Math.abs(toClickX) > 6) {
-          this.facing = toClickX < 0 ? 1 : -1;
+        if (Math.abs(toClickX) > 5) {
+          const nf = toClickX < 0 ? 1 : -1;
+          if (nf !== this.facing) {
+            this.facing = nf;
+            this.turnBounce = 1.0;
+          }
         }
         if (this.onSoundEvent) this.onSoundEvent('click');
       }
@@ -165,6 +211,9 @@
 
     onMouseUp(button) {
       if (button === 0) {
+        if (this.isDragging) {
+          this.landingSquash = 0.85;
+        }
         this.isMouseDown = false;
         this.isDragging = false;
         this.dragVx = 0;
@@ -178,9 +227,9 @@
       this.lastWakeY = this.cursorY;
       if (!this.actions.scroll) return;
       const wasScrolling = this.scrollTimer > 0.05;
-      this.scrollTimer = 0.52;
+      this.scrollTimer = 0.5;
       const dir = delta >= 0 ? -1 : 1;
-      this.rollVelocity = dir * Math.min(18, Math.max(8.5, Math.abs(delta) * 0.095));
+      this.rollVelocity = dir * Math.min(20, Math.max(9.5, Math.abs(delta) * 0.1));
       if (!wasScrolling && this.onSoundEvent) {
         this.onSoundEvent('scroll');
       }
@@ -188,7 +237,7 @@
 
     triggerShake() {
       if (!this.actions.shake) return;
-      this.shakeTimer = 2.25;
+      this.shakeTimer = 2.15;
       this.clickTimer = 0;
       this.scrollTimer = 0;
       if (this.onSoundEvent) this.onSoundEvent('shake');
@@ -205,24 +254,28 @@
     }
 
     step(dt, nowMs) {
-      const clampedDt = Math.min(0.05, Math.max(0.001, dt));
+      const clampedDt = Math.min(0.04, Math.max(0.001, dt));
       const t = nowMs || performance.now();
       this.time += clampedDt;
 
-      // Decay timers
+      // Decay timers & micro-bounces
       if (this.clickTimer > 0) this.clickTimer = Math.max(0, this.clickTimer - clampedDt);
-      if (this.clickPulse > 0) this.clickPulse = Math.max(0, this.clickPulse - clampedDt * 4.0);
+      if (this.clickPulse > 0) this.clickPulse = Math.max(0, this.clickPulse - clampedDt * 4.4);
+      if (this.propInteractTimer > 0) this.propInteractTimer = Math.max(0, this.propInteractTimer - clampedDt);
+      if (this.propWiggle > 0) this.propWiggle = Math.max(0, this.propWiggle - clampedDt * 2.6);
+      this.propSpin += this.propSpinVel * clampedDt;
+      this.propSpinVel *= Math.pow(0.03, clampedDt);
       if (this.scrollTimer > 0) this.scrollTimer = Math.max(0, this.scrollTimer - clampedDt);
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - clampedDt);
       if (this.volumeTimer > 0) this.volumeTimer = Math.max(0, this.volumeTimer - clampedDt);
       if (this.moveHoldTimer > 0) this.moveHoldTimer = Math.max(0, this.moveHoldTimer - clampedDt);
+      if (this.landingSquash > 0) this.landingSquash = Math.max(0, this.landingSquash - clampedDt * 5.8);
+      if (this.turnBounce > 0) this.turnBounce = Math.max(0, this.turnBounce - clampedDt * 9.5);
 
-      // Decay drag inertia smoothly
-      this.dragVx *= Math.pow(0.05, clampedDt);
-      this.dragVy *= Math.pow(0.05, clampedDt);
+      this.dragVx *= Math.pow(0.04, clampedDt);
+      this.dragVy *= Math.pow(0.04, clampedDt);
 
-      // ---- OSCILLATION-FREE RADIAL CHASE KINEMATICS ----
-      // Vector from pet to cursor hotspot
+      // ---- SNAPPY, OSCILLATION-FREE RADIAL CHASE KINEMATICS ----
       const toX = this.cursorX - this.petX;
       const toY = this.cursorY - this.petY;
       const dist = Math.hypot(toX, toY);
@@ -230,73 +283,72 @@
       const activeDrag = this.isDragging && this.actions.drag;
       const activeSwat = this.clickTimer > 0 && this.actions.click;
 
-      // Desired leash radius: closer when gripping/swatting, cozy beside hotspot otherwise
       const desiredRadius = activeDrag
-        ? Math.max(24, this.stopRadius * 0.64)
+        ? Math.max(22, this.stopRadius * 0.62)
         : activeSwat
-        ? Math.max(26, this.stopRadius * 0.72)
+        ? Math.max(24, this.stopRadius * 0.72)
         : this.stopRadius;
 
       let stepX = 0;
       let stepY = 0;
 
       if (this.shakeTimer > 0) {
-        // Stay tumbled on the ground while dizzy (gentle friction)
-        this.vx *= Math.pow(0.002, clampedDt);
-        this.vy *= Math.pow(0.002, clampedDt);
+        const friction = Math.pow(0.001, clampedDt);
+        this.vx *= friction;
+        this.vy *= friction;
         stepX = this.vx * clampedDt;
         stepY = this.vy * clampedDt;
       } else if (activeDrag) {
-        // Cling tightly right beside the dragged item, trailing smoothly opposite drag motion
-        const trailX = Math.abs(this.dragVx) > 0.5 ? -Math.sign(this.dragVx) : this.facing >= 0 ? 1 : -1;
-        const anchorX = this.cursorX + trailX * desiredRadius;
-        const anchorY = this.cursorY + 8;
-        const factor = 1 - Math.exp(-20 * clampedDt);
+        // Scruff-held dangling anchor right beneath cursor so pet hangs & swings like a 3D plush charm!
+        const anchorX = this.cursorX + this.facing * Math.max(8, desiredRadius * 0.34);
+        const anchorY = this.cursorY + Math.max(16, desiredRadius * 0.72);
+        const factor = 1 - Math.exp(-26 * clampedDt);
         stepX = (anchorX - this.petX) * factor;
         stepY = (anchorY - this.petY) * factor;
         this.vx = stepX / clampedDt;
         this.vy = stepY / clampedDt;
-      } else if (dist > desiredRadius + 1.5) {
-        // Walk directly along the radial line toward the ring point nearest the pet!
-        // Because the target point lies ON the ray between pet and cursor, it NEVER jumps across the pet.
-        const excess = dist - desiredRadius;
-        const nx = toX / dist;
-        const ny = toY / dist;
-
-        // Smooth responsive chase speed: gentle stroll up close, brisk scamper when far
-        const desiredSpeed = this.actions.move
-          ? Math.min(1350, Math.max(115, excess * 8.2))
-          : excess * 18;
-        const targetVx = nx * desiredSpeed;
-        const targetVy = ny * desiredSpeed;
-
-        const accel = 1 - Math.exp(-15 * clampedDt);
-        this.vx += (targetVx - this.vx) * accel;
-        this.vy += (targetVy - this.vy) * accel;
-
-        // Never overshoot past the resting ring
-        const proposedDist = Math.hypot(this.vx * clampedDt, this.vy * clampedDt);
-        if (proposedDist > excess) {
-          const clampRatio = excess / Math.max(0.001, proposedDist);
-          stepX = this.vx * clampedDt * clampRatio;
-          stepY = this.vy * clampedDt * clampRatio;
-          this.vx = stepX / clampedDt;
-          this.vy = stepY / clampedDt;
-        } else {
-          stepX = this.vx * clampedDt;
-          stepY = this.vy * clampedDt;
-        }
       } else {
-        // Inside comfortable resting radius: decelerate smoothly to rest
-        const decel = Math.pow(0.0008, clampedDt);
-        this.vx *= decel;
-        this.vy *= decel;
-        if (Math.hypot(this.vx, this.vy) < 8) {
+        // CONTINUOUS CRITICALLY-DAMPED RADIAL CHASE (ZERO START-STOP JUDDER ON SLOW GLIDES!)
+        // Target speed smoothly approaches 0 as excess -> 0 (no artificial 155px/s floor or dead-brake cliff!)
+        const excess = Math.max(0, dist - desiredRadius);
+        let targetVx = 0;
+        let targetVy = 0;
+        if (excess > 0.15 && dist > 0.001) {
+          const nx = toX / dist;
+          const ny = toY / dist;
+          const desiredSpeed = this.actions.move
+            ? Math.min(2600, excess * 12.8)
+            : Math.min(3200, excess * 22);
+          targetVx = nx * desiredSpeed;
+          targetVy = ny * desiredSpeed;
+        }
+
+        // Smooth exponential velocity tracking (rate 18/s accel, 16/s decel -> butter-smooth glide & arrival!)
+        const trackRate = excess > 0.5 ? 19 : 15;
+        const factor = 1 - Math.exp(-trackRate * clampedDt);
+        this.vx += (targetVx - this.vx) * factor;
+        this.vy += (targetVy - this.vy) * factor;
+
+        const curSpeed = Math.hypot(this.vx, this.vy);
+        if (excess <= 0.4 && curSpeed < 6) {
+          if (this.peakWalkSpeed > 260) {
+            this.landingSquash = Math.min(0.95, this.peakWalkSpeed / 640);
+          }
+          this.peakWalkSpeed = 0;
           this.vx = 0;
           this.vy = 0;
         }
+
         stepX = this.vx * clampedDt;
         stepY = this.vy * clampedDt;
+        // Soft overshoot guard only when heading past resting ring
+        if (excess > 0 && Math.hypot(stepX, stepY) > excess + 2.0) {
+          const clampRatio = (excess + 1.0) / Math.max(0.001, Math.hypot(stepX, stepY));
+          stepX *= clampRatio;
+          stepY *= clampRatio;
+          this.vx = stepX / clampedDt;
+          this.vy = stepY / clampedDt;
+        }
       }
 
       this.petX += stepX;
@@ -304,85 +356,160 @@
 
       const movedDist = Math.hypot(stepX, stepY);
       const speed = Math.hypot(this.vx, this.vy);
+      if (speed > this.peakWalkSpeed) this.peakWalkSpeed = speed;
 
-      // ---- STABLE HYSTERESIS FACING DIRECTION (ZERO JITTER) ----
+      // Compute acceleration for secondary spring motion (tail whip & ear bounce)
+      const ax = (this.vx - this.prevVx) / clampedDt;
+      const ay = (this.vy - this.prevVy) / clampedDt;
+      this.prevVx = this.vx;
+      this.prevVy = this.vy;
+
+      // 2nd-order damped spring for clay upper-body/head inertia (leans into takeoff & follows through on brake!)
+      const bendTargetX = Math.max(-6.5, Math.min(6.5, (-ax * this.facing) * 0.0014 + (-this.vx * this.facing) * 0.0045));
+      this.bodyBendVelX += ((bendTargetX - this.bodyBendX) * 160 - this.bodyBendVelX * 15) * clampedDt;
+      this.bodyBendX += this.bodyBendVelX * clampedDt;
+
+      // 2nd-order damped spring for tail & ears
+      const tailTargetX = Math.max(-12, Math.min(12, (-this.vx * this.facing) * 0.012));
+      const tailTargetY = Math.max(-12, Math.min(12, -this.vy * 0.014));
+      this.tailVelX += ((tailTargetX - this.tailLagX) * 140 - this.tailVelX * 14) * clampedDt;
+      this.tailVelY += ((tailTargetY - this.tailLagY) * 140 - this.tailVelY * 14) * clampedDt;
+      this.tailLagX += this.tailVelX * clampedDt;
+      this.tailLagY += this.tailVelY * clampedDt;
+
+      const earTargetY = Math.max(-5, Math.min(5, -ay * 0.0012));
+      this.earVelY += ((earTargetY - this.earSpringY) * 180 - this.earVelY * 16) * clampedDt;
+      this.earSpringY += this.earVelY * clampedDt;
+
+      // ---- STABLE HYSTERESIS FACING WITH SMOOTH 3D TURNTABLE SPIN ----
       if (this.shakeTimer <= 0 && this.scrollTimer <= 0) {
-        const flipCooldownOk = t - this.lastFlipMs > 130;
+        const flipCooldownOk = t - this.lastFlipMs > 120;
         if (flipCooldownOk) {
           let desiredFacing = this.facing;
-          if (speed > 45 && Math.abs(this.vx) > Math.abs(this.vy) * 0.25 && Math.abs(this.vx) > 28) {
-            // While walking horizontally/diagonally, face walking direction
+          if (speed > 40 && Math.abs(this.vx) > Math.abs(this.vy) * 0.22 && Math.abs(this.vx) > 24) {
             desiredFacing = this.vx < 0 ? 1 : -1;
-          } else if (speed <= 45 && Math.abs(this.cursorX - this.petX) > 16) {
-            // When sitting/idle/clinging, look toward the cursor
+          } else if (speed <= 40 && Math.abs(this.cursorX - this.petX) > 14) {
             desiredFacing = this.cursorX < this.petX ? 1 : -1;
           }
           if (desiredFacing !== this.facing) {
             this.facing = desiredFacing;
             this.lastFlipMs = t;
+            this.turnBounce = 1.0;
           }
         }
       }
 
-      // Smooth facing transition (avoids jarring 1-frame snap without paper-thin squash)
-      this.visualFacing = this.facing;
-
-      // ---- DISTANCE-DRIVEN WALK PHASE (ZERO MOONWALKING) ----
-      if (this.actions.move && movedDist > 0.25) {
-        // Every ~55px traveled completes one crisp stride cycle (2*PI)
-        this.walkPhase += Math.min(0.65, movedDist * 0.115);
+      // Smoothly sweep visualFacing (+1 <-> -1) over ~110ms for a tactile 3D clay figurine spin!
+      if (this.visualFacing !== this.facing) {
+        const flipSpeed = 18.5;
+        const diff = this.facing - this.visualFacing;
+        const stepFlip = Math.sign(diff) * flipSpeed * clampedDt;
+        if (Math.abs(stepFlip) >= Math.abs(diff)) {
+          this.visualFacing = this.facing;
+        } else {
+          this.visualFacing += stepFlip;
+        }
       }
 
-      // Scroll roll rotation
+      // ---- SMOOTH SPEED-COUPLED GAIT CLOCK (9..16 FPS SILKY CLAYMATION CADENCE, ZERO SLIDESHOW/STROBE) ----
+      if (this.actions.move && (this.mode === 'move' || speed > 18)) {
+        const gaitRate = 7.4 + Math.min(5.6, speed * 0.013);
+        this.walkPhase += gaitRate * clampedDt;
+      }
+
       if (this.scrollTimer > 0) {
         this.rollAngle += this.rollVelocity * clampedDt;
-        this.rollVelocity *= Math.pow(0.18, clampedDt);
+        this.rollVelocity *= Math.pow(0.16, clampedDt);
       }
 
-      // ---- MODE SELECTION WITH CLEAN HYSTERESIS ----
+      // ---- MODE SELECTION WITH CLEAN HYSTERESIS (ZERO IDLE <-> MOVE FLICKER) ----
       const idleDuration = t - this.lastMoveMs;
-      const shouldStartWalk = this.actions.move && (dist > desiredRadius + 10 || speed > 55);
-      const shouldKeepWalk = this.actions.move && (dist > desiredRadius + 2.5 || speed > 24 || this.moveHoldTimer > 0);
+      const shouldStartWalk = this.actions.move && (dist > desiredRadius + 5 || speed > 36);
+      const shouldKeepWalk = this.actions.move && (dist > desiredRadius + 1.5 || speed > 16 || this.moveHoldTimer > 0);
+      if (shouldStartWalk) this.moveHoldTimer = 0.20;
 
-      if (shouldStartWalk) {
-        this.moveHoldTimer = 0.14;
+      const nextMode =
+        this.shakeTimer > 0 && this.actions.shake
+          ? 'shake'
+          : this.volumeTimer > 0 && this.actions.volume
+          ? 'volume'
+          : this.scrollTimer > 0 && this.actions.scroll
+          ? 'scroll'
+          : activeDrag
+          ? 'drag'
+          : activeSwat
+          ? 'click'
+          : (this.mode === 'move' ? shouldKeepWalk : shouldStartWalk)
+          ? 'move'
+          : this.actions.rest && idleDuration > this.restDelayMs
+          ? 'rest'
+          : 'idle';
+
+      if (nextMode !== this.mode) {
+        this.prevMode = this.mode;
+        this.mode = nextMode;
+        this.poseBlend = 0;
+        this.posePop = 1.0;
       }
 
-      if (this.shakeTimer > 0 && this.actions.shake) {
-        this.mode = 'shake';
-      } else if (this.volumeTimer > 0 && this.actions.volume) {
-        this.mode = 'volume';
-      } else if (this.scrollTimer > 0 && this.actions.scroll) {
-        this.mode = 'scroll';
-      } else if (activeDrag) {
-        this.mode = 'drag';
-      } else if (activeSwat) {
-        this.mode = 'click';
-      } else if (this.mode === 'move' ? shouldKeepWalk : shouldStartWalk) {
-        this.mode = 'move';
-      } else if (this.actions.rest && idleDuration > this.restDelayMs) {
-        this.mode = 'rest';
-      } else {
-        this.mode = 'idle';
+      if (this.poseBlend < 1) {
+        this.poseBlend = Math.min(1, this.poseBlend + clampedDt * 9.5);
+      }
+      if (this.posePop > 0) {
+        this.posePop = Math.max(0, this.posePop - clampedDt * 5.2);
       }
 
-      // Subtle eye gaze vector pointing toward the cursor hotspot
+      // Autonomous playful idle nudge at its prop before falling asleep!
+      if (
+        this.mode === 'idle' &&
+        idleDuration > 1600 &&
+        idleDuration < this.restDelayMs - 900 &&
+        t >= this.nextIdlePokeMs &&
+        dist <= desiredRadius + 14
+      ) {
+        this.propInteractTimer = this.propInteractDuration * 0.85;
+        this.propSpinVel = (this.facing >= 0 ? -1 : 1) * 9.5;
+        this.propWiggle = 0.72;
+        this.turnBounce = 0.55;
+        this.nextIdlePokeMs = t + 2300;
+      } else if (this.mode !== 'idle') {
+        this.nextIdlePokeMs = t + 2000;
+      }
+
+      // ---- SMOOTH CONTINUOUS POSE BLEND WEIGHTS (ZERO SNAPPING!) ----
+      const targetWalk = this.mode === 'move' ? 1 : 0;
+      const targetRest = this.mode === 'rest' ? 1 : 0;
+      const targetScroll = this.mode === 'scroll' ? 1 : 0;
+      const targetDizzy = this.mode === 'shake' ? 1 : 0;
+      const targetDrag = this.mode === 'drag' ? 1 : 0;
+
+      this.walkBlend = expLerp(this.walkBlend, targetWalk, targetWalk ? 19 : 13, clampedDt);
+      this.restBlend = expLerp(this.restBlend, targetRest, targetRest ? 4.8 : 15, clampedDt);
+      this.scrollBlend = expLerp(this.scrollBlend, targetScroll, 16, clampedDt);
+      this.dizzyBlend = expLerp(this.dizzyBlend, targetDizzy, targetDizzy ? 14 : 11, clampedDt);
+      this.dragBlend = expLerp(this.dragBlend, targetDrag, 18, clampedDt);
+
+      // Smooth velocity pitch lean when climbing/descending
+      const targetLean =
+        this.mode === 'move' && speed > 25
+          ? Math.max(-0.22, Math.min(0.22, (this.vy / Math.max(140, speed)) * 0.19))
+          : 0;
+      this.leanAngle = expLerp(this.leanAngle, targetLean, 14, clampedDt);
+
+      // Subtle eye gaze toward cursor hotspot
       const gx = this.cursorX - this.petX;
       const gy = this.cursorY - this.petY;
       const gDist = Math.max(1, Math.hypot(gx, gy));
       const lookX = (gx / gDist) * this.facing;
       const lookY = gy / gDist;
 
-      // Normalized vertical travel pitch for subtle climbing/descending lean while walking
-      const movePitch =
-        this.mode === 'move' && speed > 20
-          ? Math.max(-0.22, Math.min(0.22, (this.vy / Math.max(120, speed)) * 0.18))
-          : 0;
-
-      // Normalized drag pull angle
-      const dragTilt = activeDrag
-        ? Math.max(-0.28, Math.min(0.28, -this.dragVy * 0.015))
+      // 2nd-order damped pendulum swing during scruff-held vertical drag
+      const swingTarget = activeDrag
+        ? Math.max(-0.42, Math.min(0.42, (this.vx * this.facing) * 0.00075))
         : 0;
+      this.dragSwingVel += ((swingTarget - this.dragSwingAngle) * 130 - this.dragSwingVel * 11.5) * clampedDt;
+      this.dragSwingAngle += this.dragSwingVel * clampedDt;
+      const dragTilt = activeDrag ? this.dragSwingAngle : 0;
 
       let actionProgress = 0;
       if (this.mode === 'click') {
@@ -393,17 +520,37 @@
 
       return {
         mode: this.mode,
+        prevMode: this.prevMode,
+        poseBlend: this.poseBlend,
+        posePop: this.posePop,
         time: this.time,
         walkPhase: this.walkPhase,
-        walkSpeed: Math.min(1, speed / 360),
-        movePitch,
+        walkSpeed: Math.min(1, speed / 420),
+        walkBlend: this.walkBlend,
+        restBlend: this.restBlend,
+        scrollBlend: this.scrollBlend,
+        dizzyBlend: this.dizzyBlend,
+        dragBlend: this.dragBlend,
+        movePitch: this.leanAngle,
         dragTilt,
+        bodyBendX: this.bodyBendX,
+        landingSquash: this.landingSquash,
+        turnBounce: this.turnBounce,
+        tailLagX: this.tailLagX,
+        tailLagY: this.tailLagY,
+        earSpringY: this.earSpringY,
         rollAngle: this.rollAngle,
-        facing: this.visualFacing,
+        facing: this.facing,
+        visualFacing: this.visualFacing,
         lookX,
         lookY,
         actionProgress,
         clickPulse: this.clickPulse,
+        propInteractProgress:
+          this.propInteractTimer > 0 ? 1 - this.propInteractTimer / this.propInteractDuration : 0,
+        propInteractActive: this.propInteractTimer > 0,
+        propSpin: this.propSpin,
+        propWiggle: this.propWiggle,
         volumeKind: this.volumeKind,
         petX: this.petX,
         petY: this.petY,

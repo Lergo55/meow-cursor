@@ -7,16 +7,17 @@ const DEFAULT_SETTINGS = {
   customPets: [], // Array of imported .catcursor or image pet objects
 
   // Appearance
-  primaryColor: '#16161a',
-  secondaryColor: '#2c2c34',
-  eyeRingColor: '#f2c144',
+  primaryColor: '#1e1d22',
+  secondaryColor: '#34333d',
+  eyeRingColor: '#f2b838',
   shading: true,
+  artStyle: 'clay', // 'clay' 3D 软陶实拍8帧精灵 | 'vector' 60fps 可换色软陶矢量
   outlineEnabled: true,
   outlineWidth: 3.5,
   scale: 1.0, // 0.55 .. 1.8
 
   // Cursor marker
-  pointerMode: 'dot', // 'paw' | 'dot' | 'own'
+  pointerMode: 'themed', // 'themed' | 'paw' | 'dot' | 'own'
   pointerColor: '#16161a',
   pointerSize: 1.0, // 0.6 .. 1.8
   alwaysInFront: true,
@@ -45,7 +46,7 @@ const I18N = {
   zh: {
     appName: 'MeowCursor',
     heroTitlePrefix: '你的指针是',
-    heroDesc: '小圆点或猫爪印标记你的精确点击位置。点击右上角头像可切换动物、颜色、尺寸与轮廓。',
+    heroDesc: '专属互动道具、猫爪印或小圆点精准标记点击位置。点击右上角头像可切换动物、配色与尺寸。',
     heroDescOwn: '当前保留系统原生指针，宠物会乖乖跟在指针旁边互动。',
     toggleActiveReplace: '已开启 · 替换系统指针',
     toggleActiveOwn: '已开启 · 跟随系统指针',
@@ -56,6 +57,9 @@ const I18N = {
     allStates: '全部动作',
     settings: '设置',
     chooseAnimal: '选择你的动物',
+    artStyleTitle: '模型风格',
+    artStyleClay: '3D 软陶实拍',
+    artStyleVector: '自由换色模型',
     dropHint: '拖入 .catcursor 或图片文件',
     addFile: '添加文件',
     exportFile: '导出 .catcursor',
@@ -80,9 +84,25 @@ const I18N = {
     showEverywhereDesc: '悬停文字输入框时仍显示在光标旁',
     showInScreenshotsTitle: '在截屏和录屏中显示',
     showInScreenshotsDesc: '默认在截屏、录屏和屏幕共享中自动隐藏',
+    modeThemed: '专属道具',
     modePaw: '猫爪印',
     modeDot: '小圆点',
     modeOwn: '系统原指针',
+    pointerThemes: {
+      yarn: '毛线球',
+      fish: '小鱼干',
+      bell: '金铃铛',
+      bone: '小骨头',
+      fly: '小飞虫',
+      web: '小蛛网',
+      seed: '葵花籽',
+      carrot: '胡萝卜',
+      droplet: '小水滴',
+      bamboo: '嫩竹叶',
+      berry: '红浆果',
+      shell: '粉贝壳',
+      yuzu: '小橘子'
+    },
     actionsIntro: '按需关闭不想要的互动动作',
     soundsTitle: '动物音效',
     soundsDesc: '点击、互动和音量键时的可爱叫声',
@@ -102,11 +122,12 @@ const I18N = {
     states: {
       move: { label: '移动', desc: '跟着鼠标迈步小跑' },
       click: { label: '点击', desc: '点击时伸爪拍打' },
-      drag: { label: '拖拽', desc: '拖动文件时紧紧扒住' },
+      drag: { label: '拖拽', desc: '拖动时被拎起晃悠小脚' },
       scroll: { label: '滚轮', desc: '滚动页面时蜷成球翻滚' },
       shake: { label: '晃动', desc: '快速甩鼠标会头晕翻肚皮' },
       rest: { label: '休息', desc: '静置片刻后蜷缩打盹 Zzz' },
-      volume: { label: '音量键', desc: '按键盘音量键时兴奋跳起' }
+      volume: { label: '音量键', desc: '按键盘音量键时兴奋跳起' },
+      play: { label: '玩道具', desc: '点击或闲置时扑玩专属道具' }
     },
     categories: {
       cats: '猫咪',
@@ -120,7 +141,7 @@ const I18N = {
   en: {
     appName: 'MeowCursor',
     heroTitlePrefix: 'Your pointer is a ',
-    heroDesc: 'The marker shows the exact spot you click. To change the animal, its colour or size, click the avatar at the top right.',
+    heroDesc: 'Your animal’s themed toy, paw print, or dot marks your exact click spot. Click the avatar to customize.',
     heroDescOwn: 'Keeping your standard OS pointer while your animal walks happily right beside it.',
     toggleActiveReplace: 'On, in place of your pointer',
     toggleActiveOwn: 'On, walking beside your pointer',
@@ -131,6 +152,9 @@ const I18N = {
     allStates: 'All states',
     settings: 'Settings',
     chooseAnimal: 'Choose your animal',
+    artStyleTitle: 'Model style',
+    artStyleClay: '3D Clay Sprite',
+    artStyleVector: 'Custom Color Rig',
     dropHint: 'Drop a .catcursor or image file here',
     addFile: 'Add file',
     exportFile: 'Export .catcursor',
@@ -155,9 +179,25 @@ const I18N = {
     showEverywhereDesc: 'Also over text fields, beside the text cursor',
     showInScreenshotsTitle: 'Show in screenshots',
     showInScreenshotsDesc: 'Also in recordings and shared screens',
+    modeThemed: 'Pet toy',
     modePaw: 'Paw print',
     modeDot: 'Dot',
     modeOwn: 'Your own',
+    pointerThemes: {
+      yarn: 'Yarn ball',
+      fish: 'Fish treat',
+      bell: 'Cat bell',
+      bone: 'Dog bone',
+      fly: 'Tiny fly',
+      web: 'Spider web',
+      seed: 'Sunflower seed',
+      carrot: 'Carrot',
+      droplet: 'Water drop',
+      bamboo: 'Bamboo leaf',
+      berry: 'Berry',
+      shell: 'Sea shell',
+      yuzu: 'Yuzu orange'
+    },
     actionsIntro: 'Switch off any move you do not want',
     soundsTitle: 'Sounds',
     soundsDesc: 'The noises your animal makes',
@@ -177,11 +217,12 @@ const I18N = {
     states: {
       move: { label: 'Move', desc: 'Walks after your mouse' },
       click: { label: 'Click', desc: 'Swats when you click' },
-      drag: { label: 'Drag', desc: 'Holds on while you drag' },
+      drag: { label: 'Drag', desc: 'Lifted up & dangles while you drag' },
       scroll: { label: 'Scroll', desc: 'Curls into a ball and rolls' },
       shake: { label: 'Shake', desc: 'Gets dizzy and falls belly-up' },
       rest: { label: 'Rest', desc: 'Curls up and naps with Zzz' },
-      volume: { label: 'Volume keys', desc: 'Jumps when you press volume keys' }
+      volume: { label: 'Volume keys', desc: 'Jumps when you press volume keys' },
+      play: { label: 'Toy play', desc: 'Pokes & plays with its cursor toy' }
     },
     categories: {
       cats: 'Cats',

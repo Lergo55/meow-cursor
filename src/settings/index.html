@@ -9,17 +9,20 @@
 </head>
 <body>
   <div class="app-shell" id="appShell">
-    <!-- Top Title Bar -->
+    <!-- Top Studio Header -->
     <header class="topbar">
       <div class="brand drag-region">
-        <canvas id="brandIconCanvas" width="32" height="32"></canvas>
+        <div class="brand-badge">
+          <canvas id="brandIconCanvas" width="32" height="32"></canvas>
+        </div>
         <span class="brand-name" id="brandName">MeowCursor</span>
+        <span class="brand-version">2.1</span>
       </div>
       <div class="topbar-actions">
         <button class="pill-btn" id="btnAllStates" type="button">全部动作</button>
         <button class="pill-btn pill-compact" id="btnLang" type="button" title="中文 / English">EN</button>
         <button class="icon-circle-btn" id="btnSettings" type="button" aria-label="Settings">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
@@ -34,12 +37,17 @@
       </div>
     </header>
 
-    <!-- Main Home Canvas -->
+    <!-- Main Studio Body -->
     <main class="main-body">
       <section class="home-grid">
-        <!-- Left info & master toggle -->
+        <!-- Left Column: Status, Hero, Master Card, Quick Pet Bar & Footer -->
         <div class="left-panel">
           <div class="hero-copy">
+            <button class="status-pill" id="statusPill" type="button">
+              <span class="status-dot"></span>
+              <span id="statusPillText">运行中 · Alt + Shift + C</span>
+            </button>
+
             <h1 class="hero-title" id="heroTitle">你的指针是短毛黑猫</h1>
             <p class="hero-desc" id="heroDesc"></p>
 
@@ -53,6 +61,15 @@
                 <span class="slider"></span>
               </label>
             </div>
+
+            <!-- 1-Click Quick-Pick Favorite Pets Strip -->
+            <div class="quick-dock">
+              <div class="quick-dock-header">
+                <span class="quick-dock-label" id="quickDockLabel">快捷切换</span>
+                <button class="quick-more-link" id="btnQuickMore" type="button">全部 16 只 ›</button>
+              </div>
+              <div class="quick-dock-row" id="quickDockRow"></div>
+            </div>
           </div>
 
           <div class="left-footer">
@@ -61,16 +78,18 @@
           </div>
         </div>
 
-        <!-- Center/Right Interactive Stage + 6 Live State Thumbnails -->
+        <!-- Center/Right Interactive Diorama Stage + 6 Live Action Cards -->
         <div class="stage-panel">
           <div class="stage-card" id="stageContainer">
+            <button class="stage-toy-chip" id="stageToyChip" type="button" title="Click to play with prop">
+              <canvas id="stageToyChipCanvas" width="44" height="44"></canvas>
+              <span id="stageToyChipLabel">专属 · 毛线球</span>
+            </button>
             <canvas id="stageCanvas"></canvas>
             <div class="stage-hint" id="stageHint"></div>
           </div>
 
-          <div class="states-grid" id="statesStrip">
-            <!-- Populated dynamically with 6 live mini-canvases -->
-          </div>
+          <div class="states-grid" id="statesStrip"></div>
         </div>
       </section>
 
@@ -85,6 +104,15 @@
           <div class="category-tabs" id="categoryTabs"></div>
 
           <div class="animal-grid" id="animalGrid"></div>
+
+          <!-- Model Style Switcher (3D Clay 8-frame Sprites vs Custom-Color 60fps Rig) -->
+          <div class="drawer-section" style="margin-top: 2px;">
+            <div class="section-label" id="artStyleLabel">模型风格</div>
+            <div class="segmented-tabs" id="artStyleTabs" style="margin: 6px 0 0; grid-template-columns: 1fr 1fr;">
+              <button class="seg-tab active" data-art-style="clay" id="btnStyleClay" type="button">3D 软陶实拍</button>
+              <button class="seg-tab" data-art-style="vector" id="btnStyleVector" type="button">自由换色模型</button>
+            </div>
+          </div>
 
           <!-- Drag & Drop .catcursor / image zone -->
           <div class="dropzone" id="dropzone">
@@ -203,9 +231,15 @@
             </div>
 
             <div class="pointer-mode-grid" id="pointerModeGrid">
+              <button class="pointer-card" data-mode="themed" type="button">
+                <div class="pointer-card-icon">
+                  <canvas id="themedPointerIcon" width="60" height="60" style="width:30px;height:30px;"></canvas>
+                </div>
+                <span class="pointer-card-label" id="modeThemedLabel">专属 · 毛线球</span>
+              </button>
               <button class="pointer-card" data-mode="paw" type="button">
                 <div class="pointer-card-icon">
-                  <svg width="28" height="28" viewBox="0 0 32 32" fill="currentColor">
+                  <svg width="26" height="26" viewBox="0 0 32 32" fill="currentColor">
                     <ellipse cx="16" cy="20.5" rx="6.5" ry="5.2" />
                     <ellipse cx="9" cy="13.2" rx="2.6" ry="3.2" transform="rotate(-18 9 13.2)" />
                     <ellipse cx="13.6" cy="9.8" rx="2.6" ry="3.4" transform="rotate(-6 13.6 9.8)" />

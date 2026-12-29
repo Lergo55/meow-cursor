@@ -3,7 +3,7 @@
 (function () {
   const { DEFAULT_SETTINGS, I18N } = window.MeowConfig;
   const { PET_CATEGORIES, BUILTIN_PETS, getPetById } = window.MeowPets;
-  const { StickerBuffer, renderPetSticker, renderClickMarker } = window.MeowRenderer;
+  const { StickerBuffer, renderPetSticker, renderClickMarker, renderPropInteraction } = window.MeowRenderer;
 
   let settings = Object.assign({}, DEFAULT_SETTINGS);
   let activeCategory = 'cats';
@@ -21,11 +21,29 @@
   let stageLastDxSign = 0;
   let stageReversals = [];
   let stageClickPulse = 0;
+  let stagePropTimer = 0;
+  let stagePropSpin = 0;
+  let stagePropSpinVel = 0;
+  let stagePropWiggle = 0;
   let stageRollAngle = 0;
   let stageWalkPhase = 0;
   let stagePetX = 0;
   let stagePetY = 0;
+  let stagePetVx = 0;
   let stageFacing = 1;
+  let stageVisualFacing = 1;
+  let stageTurnBounce = 0;
+  let stageLandingSquash = 0;
+  let stageMode = 'idle';
+  let stagePrevMode = 'idle';
+  let stagePoseBlend = 1;
+  let stagePosePop = 0;
+  let stageBodyBendX = 0;
+  let stageBodyBendVelX = 0;
+  let stageDragSwing = 0;
+  let stageDragSwingVel = 0;
+  let stageWalkBlend = 0;
+  let stageRestBlend = 0;
   let stageIsDown = false;
   let stageDownX = 0;
   let stageDownY = 0;
@@ -37,7 +55,8 @@
   const thumbBuffers = new Map();
 
   const HOME_STATES = ['move', 'click', 'scroll', 'shake', 'rest', 'volume'];
-  const ALL_STATES = ['move', 'click', 'drag', 'scroll', 'shake', 'rest', 'volume'];
+  const ALL_STATES = ['move', 'click', 'drag', 'scroll', 'shake', 'rest', 'volume', 'play'];
+  const QUICK_PICK_IDS = ['shorthair', 'tabby', 'corgi', 'red_panda', 'capybara'];
 
   const EYE_RING_SWATCHES = ['#f2c144', '#67c3ff', '#76d472', '#f2788a', '#ffffff', '#221c18'];
   const POINTER_COLOR_SWATCHES = ['#16161a', '#e9b53a', '#e5544d', '#3b82f6', '#10b981', '#ffffff'];
@@ -180,7 +199,75 @@
       desc.textContent = dict.states[mode].desc;
       card.appendChild(desc);
 
+      card.addEventListener('click', () => {
+        if (settings.sounds) {
+          const pet = getPetById(settings.animalId, settings.customPets);
+          const theme = mode === 'play' || settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
+          window.MeowSound.play(pet.voice || 'cat', mode === 'play' ? 'click' : mode, settings.volume, theme);
+        }
+      });
+
       grid.appendChild(card);
+    });
+  }
+
+  function renderQuickDock() {
+    const row = $('quickDockRow');
+    if (!row) return;
+    row.innerHTML = '';
+    const buf = new StickerBuffer(110);
+    QUICK_PICK_IDS.forEach((id) => {
+      const pet = getPetById(id, settings.customPets);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quick-pet-btn' + (settings.animalId === pet.id ? ' active' : '');
+      btn.dataset.petId = pet.id;
+      btn.title = petDisplayName(pet);
+
+      const c = document.createElement('canvas');
+      c.width = 84;
+      c.height = 84;
+      const cctx = c.getContext('2d');
+      cctx.setTransform(2, 0, 0, 2, 0, 0);
+      renderPetSticker(
+        cctx,
+        21,
+        23,
+        pet,
+        {
+          primaryColor: pet.defaultPrimary,
+          secondaryColor: pet.defaultSecondary,
+          eyeRingColor: pet.defaultEyeRing,
+          shading: settings.shading,
+          artStyle: settings.artStyle || 'clay',
+          outlineEnabled: true,
+          outlineWidth: 2.0,
+          scale: 1,
+          renderScale: 0.56,
+          drawGroundShadow: false
+        },
+        { mode: 'idle', time: 0.4, facing: 1, lookX: -0.2, lookY: 0 },
+        buf
+      );
+      btn.appendChild(c);
+
+      btn.addEventListener('click', () => {
+        activeCategory = pet.category || 'cats';
+        patchSettings({
+          animalId: pet.id,
+          primaryColor: pet.defaultPrimary,
+          secondaryColor: pet.defaultSecondary,
+          eyeRingColor: pet.defaultEyeRing
+        });
+        stagePropTimer = 0.58;
+        stagePropSpinVel = -12;
+        stagePropWiggle = 0.9;
+        if (settings.sounds) {
+          const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
+          window.MeowSound.play(pet.voice || 'cat', 'click', settings.volume, theme);
+        }
+      });
+      row.appendChild(btn);
     });
   }
 
@@ -228,17 +315,18 @@
       renderPetSticker(
         cctx,
         64,
-        62,
+        60,
         pet,
         {
           primaryColor: pet.defaultPrimary,
           secondaryColor: pet.defaultSecondary,
           eyeRingColor: pet.defaultEyeRing,
           shading: settings.shading,
+          artStyle: settings.artStyle || 'clay',
           outlineEnabled: settings.outlineEnabled,
           outlineWidth: settings.outlineWidth == null ? 3.5 : settings.outlineWidth,
           scale: 1,
-          renderScale: 1.02,
+          renderScale: 1.24,
           drawGroundShadow: true
         },
         { mode: 'idle', time: 0.4, facing: 1, lookX: -0.2, lookY: 0 },
@@ -305,10 +393,14 @@
       btn.appendChild(text);
 
       btn.addEventListener('click', () => {
+        const isDefaultCoat =
+          pr.primary.toLowerCase() === (pet.defaultPrimary || '').toLowerCase() &&
+          pr.secondary.toLowerCase() === (pet.defaultSecondary || '').toLowerCase();
         patchSettings({
           primaryColor: pr.primary,
           secondaryColor: pr.secondary,
-          eyeRingColor: pr.eyeRing || settings.eyeRingColor
+          eyeRingColor: pr.eyeRing || settings.eyeRingColor,
+          artStyle: isDefaultCoat ? (settings.artStyle || 'clay') : 'vector'
         });
         renderColorPresets();
       });
@@ -333,7 +425,7 @@
     picker.className = 'color-input-hidden';
     picker.value = settings.primaryColor || '#16161a';
     picker.addEventListener('input', (e) => {
-      patchSettings({ primaryColor: e.target.value });
+      patchSettings({ primaryColor: e.target.value, artStyle: 'vector' });
       renderColorPresets();
     });
     customLabel.appendChild(picker);
@@ -420,11 +512,42 @@
 
     $('masterCardTitle').textContent =
       settings.language === 'zh' ? `${pName}${dict.cursorSuffix}` : `${pName} ${dict.cursorSuffix}`;
+    const hotkeyText = (settings.hotkey || 'Alt+Shift+C').replace(/\+/g, ' + ');
+    $('statusPill').classList.toggle('paused', !settings.enabled);
+    $('statusPillText').textContent = settings.enabled
+      ? settings.language === 'zh'
+        ? `运行中 · ${hotkeyText}`
+        : `Active · ${hotkeyText}`
+      : settings.language === 'zh'
+      ? `已暂停 · ${hotkeyText}`
+      : `Paused · ${hotkeyText}`;
+
+    $('quickDockLabel').textContent = settings.language === 'zh' ? '快捷切换' : 'Quick pick';
+    $('btnQuickMore').textContent = settings.language === 'zh' ? '全部 16 只 ›' : 'All 16 pets ›';
+
+    const activeThemeKey = pet.pointerTheme || 'yarn';
+    const activeThemeName = (dict.pointerThemes && dict.pointerThemes[activeThemeKey]) || dict.modeThemed;
+    const pointerChipText =
+      settings.pointerMode === 'themed'
+        ? settings.language === 'zh'
+          ? `专属 · ${activeThemeName}`
+          : activeThemeName
+        : settings.pointerMode === 'paw'
+        ? dict.modePaw
+        : settings.pointerMode === 'dot'
+        ? dict.modeDot
+        : dict.modeOwn;
+
     $('masterCardSub').textContent = !settings.enabled
       ? dict.togglePaused
       : settings.pointerMode === 'own'
       ? dict.toggleActiveOwn
-      : dict.toggleActiveReplace;
+      : `${dict.toggleActiveReplace} · ${pointerChipText}`;
+
+    $('stageToyChipLabel').textContent = pointerChipText;
+    $('stageToyChip').style.display = settings.pointerMode === 'own' ? 'none' : 'inline-flex';
+    drawStageToyChipIcon(pet);
+    renderQuickDock();
 
     $('toggleMaster').checked = !!settings.enabled;
     $('trayHint').textContent = dict.trayHint;
@@ -433,6 +556,13 @@
 
     // Animal Drawer text
     $('animalDrawerTitle').textContent = dict.chooseAnimal;
+    if ($('artStyleLabel')) $('artStyleLabel').textContent = dict.artStyleTitle;
+    if ($('btnStyleClay')) $('btnStyleClay').textContent = dict.artStyleClay;
+    if ($('btnStyleVector')) $('btnStyleVector').textContent = dict.artStyleVector;
+    const curArt = settings.artStyle || 'clay';
+    document.querySelectorAll('#artStyleTabs [data-art-style]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.artStyle === curArt);
+    });
     $('dropHint').textContent = dict.dropHint;
     $('btnAddFile').textContent = dict.addFile;
     $('btnExportFile').textContent = settings.language === 'zh' ? '导出' : 'Export';
@@ -468,12 +598,17 @@
     $('showInScreenshotsDesc').textContent = dict.showInScreenshotsDesc;
     $('toggleShowInScreenshots').checked = !!settings.showInScreenshots;
 
+    const themeKey = pet.pointerTheme || 'yarn';
+    const themeLabel = (dict.pointerThemes && dict.pointerThemes[themeKey]) || dict.modeThemed;
+    $('modeThemedLabel').textContent =
+      settings.language === 'zh' ? `专属 · ${themeLabel}` : themeLabel;
     $('modePawLabel').textContent = dict.modePaw;
     $('modeDotLabel').textContent = dict.modeDot;
     $('modeOwnLabel').textContent = dict.modeOwn;
     document.querySelectorAll('.pointer-card').forEach((card) => {
       card.classList.toggle('active', card.dataset.mode === settings.pointerMode);
     });
+    drawThemedPointerPreviewIcon(pet);
     $('pointerStyleControls').style.display = settings.pointerMode === 'own' ? 'none' : 'block';
     $('pointerColorLabel').textContent = dict.pointerColour;
     $('pointerSizeLabel').textContent = dict.pointerSize;
@@ -522,6 +657,51 @@
     renderCategoryTabs();
     renderActionsTab();
     drawAvatarBadge();
+    syncSliderFills();
+  }
+
+  function syncSliderFills() {
+    document.querySelectorAll('.range-input').forEach((input) => {
+      const min = Number(input.min || 0);
+      const max = Number(input.max || 100);
+      const val = Number(input.value || 0);
+      const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+      input.style.setProperty('--pct', `${pct.toFixed(1)}%`);
+    });
+  }
+
+  function drawStageToyChipIcon(pet) {
+    const c = $('stageToyChipCanvas');
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.clearRect(0, 0, 22, 22);
+    renderClickMarker(ctx, 11, 11, {
+      pointerMode: settings.pointerMode === 'own' ? 'themed' : settings.pointerMode,
+      pointerTheme: (pet && pet.pointerTheme) || 'yarn',
+      pointerColor: settings.pointerColor,
+      pointerSize: settings.pointerMode === 'dot' ? 1.2 : 0.78,
+      clickPulse: 0,
+      time: 0.4,
+      walkPhase: 0
+    });
+  }
+
+  function drawThemedPointerPreviewIcon(pet) {
+    const c = $('themedPointerIcon');
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.clearRect(0, 0, 30, 30);
+    renderClickMarker(ctx, 15, 15, {
+      pointerMode: 'themed',
+      pointerTheme: (pet && pet.pointerTheme) || 'yarn',
+      pointerColor: settings.pointerColor,
+      pointerSize: 1.05,
+      clickPulse: 0,
+      time: 0.4,
+      walkPhase: 0
+    });
   }
 
   function drawAvatarBadge() {
@@ -536,18 +716,19 @@
     const pet = getPetById(settings.animalId, settings.customPets);
     renderPetSticker(
       ctx,
-      20,
-      24,
+      22,
+      25,
       pet,
       {
         primaryColor: settings.primaryColor || pet.defaultPrimary,
         secondaryColor: settings.secondaryColor || pet.defaultSecondary,
         eyeRingColor: settings.eyeRingColor || pet.defaultEyeRing,
         shading: settings.shading,
+        artStyle: settings.artStyle || 'clay',
         outlineEnabled: true,
-        outlineWidth: 2.2,
+        outlineWidth: 2.0,
         scale: 1,
-        renderScale: 0.56,
+        renderScale: 0.52,
         drawGroundShadow: false
       },
       { mode: 'idle', time: 0.5, facing: 1, lookX: 0, lookY: 0 },
@@ -559,14 +740,20 @@
   function triggerStagePreview(mode) {
     forcedStageMode = mode;
     forcedStageUntil = performance.now() + (mode === 'rest' || mode === 'shake' ? 3200 : 1800);
-    if (mode === 'click') stageClickPulse = 1.0;
+    if (mode === 'click') {
+      stageClickPulse = 1.0;
+      stagePropTimer = 0.62;
+      stagePropSpinVel = -14;
+      stagePropWiggle = 1.0;
+    }
     if (mode === 'volume') {
       const kinds = ['up', 'down', 'mute'];
       stageVolumeKind = kinds[(kinds.indexOf(stageVolumeKind) + 1) % kinds.length];
     }
     if (settings.sounds) {
       const pet = getPetById(settings.animalId, settings.customPets);
-      window.MeowSound.play(pet.voice || 'cat', mode, settings.volume);
+      const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
+      window.MeowSound.play(pet.voice || 'cat', mode, settings.volume, theme);
     }
     syncUI();
   }
@@ -656,6 +843,7 @@
           archetype: data.archetype || 'cat',
           pattern: data.pattern || 'solid',
           voice: data.voice || 'cat',
+          pointerTheme: data.pointerTheme || 'yarn',
           nameEn: data.nameEn || data.name || file.name.replace(/\.(catcursor|json)$/i, ''),
           nameZh: data.nameZh || data.name || file.name.replace(/\.(catcursor|json)$/i, ''),
           defaultPrimary: data.primaryColor || '#151519',
@@ -723,6 +911,7 @@
       archetype: pet.archetype,
       pattern: pet.pattern,
       voice: pet.voice,
+      pointerTheme: pet.pointerTheme || 'yarn',
       primaryColor: settings.primaryColor,
       secondaryColor: settings.secondaryColor,
       eyeRingColor: settings.eyeRingColor,
@@ -754,6 +943,7 @@
       secondaryColor: settings.secondaryColor || pet.defaultSecondary,
       eyeRingColor: settings.eyeRingColor || pet.defaultEyeRing,
       shading: settings.shading,
+      artStyle: settings.artStyle || 'clay',
       outlineEnabled: settings.outlineEnabled,
       outlineWidth: settings.outlineWidth
     };
@@ -776,17 +966,40 @@
       const cx = stageRect.width * 0.5;
       const cy = stageRect.height * 0.56;
 
-      // Iconic warm mustard-yellow oval mat
-      sctx.fillStyle = '#ebb63a';
+      // Sunlit warm honey-gold oval play mat with soft ambient rim glow
+      const matRx = Math.min(136, stageRect.width * 0.38);
+      const matRy = 42;
+      sctx.save();
+      sctx.shadowColor = 'rgba(235, 179, 52, 0.34)';
+      sctx.shadowBlur = 22;
+      sctx.shadowOffsetY = 6;
+      const matGrad = sctx.createLinearGradient(cx, cy + 28 - matRy, cx, cy + 28 + matRy);
+      matGrad.addColorStop(0, '#f4c752');
+      matGrad.addColorStop(1, '#e4a725');
+      sctx.fillStyle = matGrad;
       sctx.beginPath();
-      sctx.ellipse(cx, cy + 28, Math.min(138, stageRect.width * 0.37), 44, 0, 0, Math.PI * 2);
+      sctx.ellipse(cx, cy + 28, matRx, matRy, 0, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.restore();
+
+      // Subtle inner sunlit ellipse highlight on mat
+      sctx.fillStyle = 'rgba(255, 250, 228, 0.22)';
+      sctx.beginPath();
+      sctx.ellipse(cx - 10, cy + 20, matRx * 0.68, matRy * 0.56, 0, 0, Math.PI * 2);
       sctx.fill();
 
       // Determine current demo state on stage
+      const prevStagePetX = stagePetX;
       let mode = 'idle';
       let actionProgress = 0;
       if (stageIsDragging) {
         mode = 'drag';
+        // Follow cursor smoothly underneath pointer as if pinched by the scruff!
+        const targetDragX = Math.max(-88, Math.min(88, stagePointerX - cx));
+        const targetDragY = Math.max(-34, Math.min(34, stagePointerY - cy + 16));
+        const df = 1 - Math.exp(-22 * dt);
+        stagePetX += (targetDragX - stagePetX) * df;
+        stagePetY += (targetDragY - stagePetY) * df;
       } else if (forcedStageMode && nowMs < forcedStageUntil) {
         mode = forcedStageMode;
         if (mode === 'click') {
@@ -800,10 +1013,13 @@
           const pace = Math.sin(tSec * 2.4);
           const nextX = pace * 44;
           const dxPace = nextX - stagePetX;
-          if (Math.abs(dxPace) > 0.2) stageFacing = dxPace < 0 ? 1 : -1;
+          if (Math.abs(dxPace) > 0.2) {
+            const nf = dxPace < 0 ? 1 : -1;
+            if (nf !== stageFacing) { stageFacing = nf; stageTurnBounce = 1.0; }
+          }
           stagePetX = nextX;
           stagePetY = 0;
-          stageWalkPhase += Math.abs(dxPace) * 0.12 + dt * 6;
+          stageWalkPhase += Math.min(dt * 11.5, Math.max(dt * 7.4, Math.abs(dxPace) * 0.065));
         }
       } else {
         if (forcedStageMode) {
@@ -825,11 +1041,15 @@
             const syStep = (toY / dist) * step;
             stagePetX = Math.max(-72, Math.min(72, stagePetX + sxStep));
             stagePetY = Math.max(-24, Math.min(24, stagePetY + syStep));
-            if (Math.abs(sxStep) > 0.35) stageFacing = sxStep < 0 ? 1 : -1;
+            if (Math.abs(sxStep) > 0.35) {
+              const nf = sxStep < 0 ? 1 : -1;
+              if (nf !== stageFacing) { stageFacing = nf; stageTurnBounce = 1.0; }
+            }
             mode = 'move';
-            stageWalkPhase += step * 0.14;
+            stageWalkPhase += Math.min(dt * 12.2, Math.max(dt * 7.0, step * 0.065));
           } else if (Math.abs(toX) > 12) {
-            stageFacing = toX < 0 ? 1 : -1;
+            const nf = toX < 0 ? 1 : -1;
+            if (nf !== stageFacing) { stageFacing = nf; stageTurnBounce = 1.0; }
           }
         } else {
           const backDx = 0 - stagePetX;
@@ -839,9 +1059,12 @@
             const step = Math.min(backDist, Math.max(70, backDist * 5) * dt);
             stagePetX += (backDx / backDist) * step;
             stagePetY += (backDy / backDist) * step;
-            if (Math.abs(backDx) > 3) stageFacing = backDx < 0 ? 1 : -1;
+            if (Math.abs(backDx) > 3) {
+              const nf = backDx < 0 ? 1 : -1;
+              if (nf !== stageFacing) { stageFacing = nf; stageTurnBounce = 1.0; }
+            }
             mode = 'move';
-            stageWalkPhase += step * 0.14;
+            stageWalkPhase += Math.min(dt * 12.2, Math.max(dt * 7.0, step * 0.065));
           } else {
             stagePetX = 0;
             stagePetY = 0;
@@ -850,23 +1073,75 @@
         }
       }
 
+      // Sync claymation springs, 3D turntable flip, pose crossfade, and drag pendulum on stage!
+      const newStageVx = (stagePetX - prevStagePetX) / dt;
+      const stageAx = (newStageVx - stagePetVx) / dt;
+      stagePetVx = newStageVx;
+
+      if (mode !== stageMode) {
+        if ((stageMode === 'move' || stageMode === 'drag') && mode === 'idle') {
+          stageLandingSquash = 0.78;
+        }
+        stagePrevMode = stageMode;
+        stageMode = mode;
+        stagePoseBlend = 0;
+        stagePosePop = 1.0;
+      }
+      if (stagePoseBlend < 1) stagePoseBlend = Math.min(1, stagePoseBlend + dt * 11.5);
+      if (stagePosePop > 0) stagePosePop = Math.max(0, stagePosePop - dt * 5.2);
+      if (stageTurnBounce > 0) stageTurnBounce = Math.max(0, stageTurnBounce - dt * 9.5);
+      if (stageLandingSquash > 0) stageLandingSquash = Math.max(0, stageLandingSquash - dt * 5.8);
+
+      if (stageVisualFacing !== stageFacing) {
+        const diff = stageFacing - stageVisualFacing;
+        const stepF = Math.sign(diff) * 18.5 * dt;
+        stageVisualFacing = Math.abs(stepF) >= Math.abs(diff) ? stageFacing : stageVisualFacing + stepF;
+      }
+
+      const bendTarget = Math.max(-5.5, Math.min(5.5, (-stageAx * stageFacing) * 0.0012 + (-stagePetVx * stageFacing) * 0.008));
+      stageBodyBendVelX += ((bendTarget - stageBodyBendX) * 155 - stageBodyBendVelX * 14.5) * dt;
+      stageBodyBendX += stageBodyBendVelX * dt;
+
+      const swingTarget = mode === 'drag' ? Math.max(-0.42, Math.min(0.42, (stagePetVx * stageFacing) * 0.0012)) : 0;
+      stageDragSwingVel += ((swingTarget - stageDragSwing) * 130 - stageDragSwingVel * 11.5) * dt;
+      stageDragSwing += stageDragSwingVel * dt;
+
       if (stageClickPulse > 0) stageClickPulse = Math.max(0, stageClickPulse - dt * 3.5);
+      if (stagePropTimer > 0) stagePropTimer = Math.max(0, stagePropTimer - dt);
+      if (stagePropWiggle > 0) stagePropWiggle = Math.max(0, stagePropWiggle - dt * 2.5);
+      stagePropSpin += stagePropSpinVel * dt;
+      stagePropSpinVel *= Math.pow(0.03, dt);
 
       const petDrawX = cx + stagePetX;
       const petDrawY = cy - 10 + stagePetY;
-      const markerX = stageHovering ? stagePointerX : cx - 44;
-      const markerY = stageHovering ? stagePointerY : cy + 36;
+      const markerX = stageHovering ? stagePointerX : cx - 50;
+      const markerY = stageHovering ? stagePointerY : cy + 32;
 
       const lookDx = markerX - petDrawX;
       const lookDy = markerY - petDrawY;
       const lookDist = Math.max(1, Math.hypot(lookDx, lookDy));
 
+      const targetWB = mode === 'move' ? 1 : 0;
+      const targetRB = mode === 'rest' ? 1 : 0;
+      stageWalkBlend += (targetWB - stageWalkBlend) * (1 - Math.exp(-(targetWB ? 16 : 11) * dt));
+      stageRestBlend += (targetRB - stageRestBlend) * (1 - Math.exp(-(targetRB ? 5 : 14) * dt));
+
       const stageState = {
         mode,
+        prevMode: stagePrevMode,
+        poseBlend: stagePoseBlend,
+        posePop: stagePosePop,
         time: tSec,
         walkPhase: stageWalkPhase,
+        walkBlend: stageWalkBlend,
+        restBlend: stageRestBlend,
         rollAngle: stageRollAngle,
         facing: stageFacing,
+        visualFacing: stageVisualFacing,
+        turnBounce: stageTurnBounce,
+        landingSquash: stageLandingSquash,
+        bodyBendX: stageBodyBendX,
+        dragTilt: mode === 'drag' ? stageDragSwing : 0,
         lookX: (lookDx / lookDist) * stageFacing,
         lookY: lookDy / lookDist,
         actionProgress,
@@ -877,9 +1152,30 @@
         if (settings.pointerMode === 'own') return;
         renderClickMarker(sctx, markerX, markerY, {
           pointerMode: settings.pointerMode,
+          pointerTheme: pet.pointerTheme || 'yarn',
           pointerColor: settings.pointerColor,
           pointerSize: (settings.pointerSize || 1) * 1.15,
-          clickPulse: stageClickPulse
+          clickPulse: stageClickPulse,
+          propSpin: stagePropSpin,
+          propWiggle: stagePropWiggle,
+          time: tSec,
+          walkPhase: stageWalkPhase
+        });
+      };
+
+      const drawStageInteraction = () => {
+        if (settings.pointerMode !== 'themed') return;
+        renderPropInteraction(sctx, petDrawX, petDrawY, markerX, markerY, {
+          pointerMode: settings.pointerMode,
+          pointerTheme: pet.pointerTheme || 'yarn',
+          pointerColor: settings.pointerColor,
+          pointerSize: (settings.pointerSize || 1) * 1.15,
+          petScale: Math.max(0.75, Math.min(1.28, settings.scale || 1)) * 1.52,
+          mode,
+          facing: stageFacing,
+          time: tSec,
+          propInteractActive: stagePropTimer > 0,
+          propInteractProgress: stagePropTimer > 0 ? 1 - stagePropTimer / 0.62 : 0
         });
       };
 
@@ -901,9 +1197,11 @@
 
       if (settings.alwaysInFront) {
         drawStagePet();
+        drawStageInteraction();
         drawStageMarker();
       } else {
         drawStageMarker();
+        drawStageInteraction();
         drawStagePet();
       }
     }
@@ -921,40 +1219,72 @@
         thumbBuffers.set(mode, buf);
       }
 
+      const isPlay = mode === 'play';
+      const cycle = (tSec * 1.15) % 1;
       const miniState = {
-        mode,
+        mode: isPlay ? 'click' : mode,
         time: tSec,
-        walkPhase: tSec * 11,
-        rollAngle: tSec * 6.5,
+        walkPhase: tSec * 8.6,
+        rollAngle: tSec * 6.0,
         facing: 1,
-        lookX: -0.25,
-        lookY: 0,
-        actionProgress: (tSec * 1.35) % 1,
+        lookX: isPlay ? -0.4 : -0.25,
+        lookY: isPlay ? 0.15 : 0,
+        actionProgress: isPlay ? cycle : (tSec * 1.35) % 1,
         volumeKind: 'up'
       };
 
+      const petX = isPlay ? w * 0.62 : w / 2;
+      const petY = h * 0.57;
       renderPetSticker(
         cctx,
-        w / 2,
-        h * 0.57,
+        petX,
+        petY,
         pet,
         Object.assign({}, baseStyle, {
           scale: 1,
-          renderScale,
+          renderScale: isPlay ? renderScale * 0.94 : renderScale,
           drawGroundShadow: true
         }),
         miniState,
         buf
       );
+
+      if (isPlay) {
+        const propX = w * 0.25;
+        const propY = h * 0.66;
+        renderPropInteraction(cctx, petX, petY, propX, propY, {
+          pointerMode: 'themed',
+          pointerTheme: pet.pointerTheme || 'yarn',
+          pointerColor: settings.pointerColor,
+          pointerSize: 1.12,
+          petScale: renderScale * 0.94,
+          mode: 'click',
+          facing: 1,
+          time: tSec,
+          propInteractActive: true,
+          propInteractProgress: cycle
+        });
+        renderClickMarker(cctx, propX, propY, {
+          pointerMode: 'themed',
+          pointerTheme: pet.pointerTheme || 'yarn',
+          pointerColor: settings.pointerColor,
+          pointerSize: 1.18,
+          clickPulse: Math.max(0, 1 - cycle * 1.5),
+          propSpin: -cycle * 6,
+          propWiggle: Math.sin(cycle * Math.PI),
+          time: tSec,
+          walkPhase: 0
+        });
+      }
     };
 
     document.querySelectorAll('.state-tile').forEach((tile) => {
-      renderMiniState(tile.querySelector('canvas'), tile.dataset.stateMode, 0.72);
+      renderMiniState(tile.querySelector('canvas'), tile.dataset.stateMode, 0.96);
     });
 
     if (isAllStatesOpen) {
       document.querySelectorAll('.modal-state-card').forEach((card) => {
-        renderMiniState(card.querySelector('canvas'), card.dataset.modalState, 1.02);
+        renderMiniState(card.querySelector('canvas'), card.dataset.modalState, 1.24);
       });
     }
 
@@ -964,6 +1294,12 @@
   // ==================== WIRE EVENTS ====================
   function bindEvents() {
     $('btnAnimalDrawer').addEventListener('click', () => setDrawer('animal'));
+    $('btnQuickMore').addEventListener('click', () => setDrawer('animal'));
+    $('statusPill').addEventListener('click', () => patchSettings({ enabled: !settings.enabled }));
+    $('stageToyChip').addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerStagePreview('click');
+    });
     $('btnSettings').addEventListener('click', () => setDrawer('settings'));
     $('btnAllStates').addEventListener('click', () => setAllStatesModal(true));
     $('btnCloseModal').addEventListener('click', () => setAllStatesModal(false));
@@ -1012,9 +1348,18 @@
     });
 
     // Settings drawer tabs
-    document.querySelectorAll('.seg-tab').forEach((tab) => {
+    document.querySelectorAll('#artStyleTabs [data-art-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        patchSettings({ artStyle: btn.dataset.artStyle });
+        renderAnimalGrid();
+        renderQuickDock();
+        drawAvatarBadge();
+      });
+    });
+
+    document.querySelectorAll('#settingsTabs .seg-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
-        document.querySelectorAll('.seg-tab').forEach((tEl) => tEl.classList.remove('active'));
+        document.querySelectorAll('#settingsTabs .seg-tab').forEach((tEl) => tEl.classList.remove('active'));
         document.querySelectorAll('.tab-pane').forEach((pEl) => pEl.classList.remove('active'));
         tab.classList.add('active');
         const map = { cursor: 'paneCursor', actions: 'paneActions', general: 'paneGeneral' };
@@ -1128,6 +1473,16 @@
   buildStatesStrip();
   setupStageInteractions();
   bindEvents();
+
+  // Preload all 112 high-res 3D clay sprites and refresh static thumbnails seamlessly once decoded
+  if (window.MeowRenderer && window.MeowRenderer.onSpriteLoaded) {
+    window.MeowRenderer.onSpriteLoaded(() => {
+      drawAvatarBadge();
+      renderQuickDock();
+      if (activeDrawer === 'animal') renderAnimalGrid();
+    });
+    window.MeowRenderer.preloadAllSprites();
+  }
 
   if (window.meowAPI) {
     window.meowAPI.getSettings().then((loaded) => {
