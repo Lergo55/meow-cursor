@@ -24,7 +24,7 @@ const DEFAULT_SETTINGS = {
   showEverywhere: false,
   showInScreenshots: false,
 
-  // Individual actions
+  // Individual actions (special = master switch for signature interactions)
   actions: {
     move: true,
     click: true,
@@ -32,7 +32,29 @@ const DEFAULT_SETTINGS = {
     scroll: true,
     shake: true,
     rest: true,
-    volume: true
+    volume: true,
+    play: true,
+    special: true
+  },
+
+  // Per-pet signature cursor interaction switches (see shared/interactions.js)
+  specialActions: {
+    shorthair: true,
+    tabby: true,
+    calico: true,
+    siamese: true,
+    corgi: true,
+    shiba: true,
+    dalmatian: true,
+    jumping_spider: true,
+    tarantula: true,
+    hamster: true,
+    bunny: true,
+    duck: true,
+    red_panda: true,
+    fox: true,
+    crab: true,
+    capybara: true
   },
 
   // General
@@ -101,7 +123,8 @@ const I18N = {
       bamboo: '嫩竹叶',
       berry: '红浆果',
       shell: '粉贝壳',
-      yuzu: '小橘子'
+      yuzu: '小橘子',
+      moon_bell: '月亮铃铛', fish_treat: '小鱼干', gold_coin: '招财金币', sapphire: '蓝宝石', heart_bread: '爱心面包', red_scarf: '红围巾', magnifier: '放大镜', swim_ring: '游泳圈', maple_leaf: '红枫叶', pearl: '大珍珠', onsen_towel: '温泉毛巾'
     },
     actionsIntro: '按需关闭不想要的互动动作',
     soundsTitle: '动物音效',
@@ -127,8 +150,11 @@ const I18N = {
       shake: { label: '晃动', desc: '快速甩鼠标会头晕翻肚皮' },
       rest: { label: '休息', desc: '静置片刻后蜷缩打盹 Zzz' },
       volume: { label: '音量键', desc: '按键盘音量键时兴奋跳起' },
-      play: { label: '玩道具', desc: '点击或闲置时扑玩专属道具' }
+      play: { label: '玩道具', desc: '点击或闲置时扑玩专属道具' },
+      special: { label: '专属互动', desc: '每只动物按习性与光标互动的总开关' }
     },
+    specialPerPetTitle: '逐只专属互动',
+    specialPerPetDesc: '关掉后这只动物不再主动与光标互动（点它本体也不触发）',
     categories: {
       cats: '猫咪',
       dogs: '狗狗',
@@ -196,7 +222,8 @@ const I18N = {
       bamboo: 'Bamboo leaf',
       berry: 'Berry',
       shell: 'Sea shell',
-      yuzu: 'Yuzu orange'
+      yuzu: 'Yuzu orange',
+      moon_bell: 'Moon bell', fish_treat: 'Fish treat', gold_coin: 'Gold coin', sapphire: 'Sapphire', heart_bread: 'Heart bread', red_scarf: 'Red scarf', magnifier: 'Magnifier', swim_ring: 'Swim ring', maple_leaf: 'Maple leaf', pearl: 'Pearl', onsen_towel: 'Onsen towel'
     },
     actionsIntro: 'Switch off any move you do not want',
     soundsTitle: 'Sounds',
@@ -222,8 +249,11 @@ const I18N = {
       shake: { label: 'Shake', desc: 'Gets dizzy and falls belly-up' },
       rest: { label: 'Rest', desc: 'Curls up and naps with Zzz' },
       volume: { label: 'Volume keys', desc: 'Jumps when you press volume keys' },
-      play: { label: 'Toy play', desc: 'Pokes & plays with its cursor toy' }
+      play: { label: 'Toy play', desc: 'Pokes & plays with its cursor toy' },
+      special: { label: 'Signature moves', desc: 'Master switch for per-pet cursor interactions' }
     },
+    specialPerPetTitle: 'Per-pet signature moves',
+    specialPerPetDesc: 'Off means this pet stops playing with the cursor (body clicks too)',
     categories: {
       cats: 'Cats',
       dogs: 'Dogs',

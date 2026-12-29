@@ -92,7 +92,16 @@
 
   function applySettings(next) {
     settings = Object.assign({}, window.MeowConfig.DEFAULT_SETTINGS, next);
+    settings.actions = Object.assign({}, window.MeowConfig.DEFAULT_SETTINGS.actions, next && next.actions);
+    settings.specialActions = Object.assign(
+      {},
+      window.MeowConfig.DEFAULT_SETTINGS.specialActions,
+      next && next.specialActions
+    );
     stateMachine.setActions(settings.actions);
+    stateMachine.setSpecialActions(settings.specialActions);
+    const pet = window.MeowPets.getPetById(settings.animalId, settings.customPets);
+    stateMachine.setPetId(pet.id, pet.archetype);
     stateMachine.setScale(settings.scale || 1.0);
   }
 
@@ -161,7 +170,7 @@
 
     hasDrawnAnything = true;
     const petOffsetX = isOverText ? (frame.facing >= 0 ? 14 : -14) : 0;
-    const pad = Math.ceil(110 * Math.max(0.9, settings.scale || 1));
+    const pad = Math.ceil(136 * Math.max(0.95, settings.scale || 1, settings.pointerSize || 1));
     const minX = Math.max(0, Math.floor(Math.min(localPetX + petOffsetX, localCursorX) - pad));
     const minY = Math.max(0, Math.floor(Math.min(localPetY, localCursorY) - pad));
     const maxX = Math.min(w, Math.ceil(Math.max(localPetX + petOffsetX, localCursorX) + pad));
@@ -191,7 +200,7 @@
       if (settings.pointerMode === 'own' || isOverText || isSpecialOsCursor) return;
       window.MeowRenderer.renderClickMarker(ctx, localCursorX, localCursorY, {
         pointerMode: settings.pointerMode,
-        pointerTheme: pet.pointerTheme || 'yarn',
+        pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
         pointerColor: settings.pointerColor,
         pointerSize: settings.pointerSize,
         clickPulse: frame.clickPulse,
@@ -203,7 +212,7 @@
     };
 
     const drawInteraction = () => {
-      if (settings.pointerMode !== 'themed' || isOverText || isSpecialOsCursor) return;
+      if ((settings.pointerMode !== 'themed' && !frame.specialActive) || isOverText || isSpecialOsCursor) return;
       const petOffsetX = isOverText ? (frame.facing >= 0 ? 14 : -14) : 0;
       window.MeowRenderer.renderPropInteraction(
         ctx,
@@ -213,7 +222,7 @@
         localCursorY,
         {
           pointerMode: settings.pointerMode,
-          pointerTheme: pet.pointerTheme || 'yarn',
+          pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
           pointerColor: settings.pointerColor,
           pointerSize: settings.pointerSize,
           petScale: (settings.scale || 1.0) * 0.72,
@@ -221,7 +230,10 @@
           facing: frame.facing,
           time: frame.time,
           propInteractActive: frame.propInteractActive,
-          propInteractProgress: frame.propInteractProgress
+          propInteractProgress: frame.propInteractProgress,
+          specialActive: frame.specialActive,
+          specialEffect: frame.specialEffect,
+          specialProgress: frame.specialProgress
         }
       );
     };

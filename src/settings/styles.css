@@ -1070,9 +1070,9 @@ html, body {
   pointer-events: auto;
 }
 .modal-card {
-  width: 688px;
+  width: 664px;
   max-width: calc(100% - 36px);
-  max-height: calc(100% - 44px);
+  max-height: calc(100% - 30px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -1082,9 +1082,9 @@ html, body {
   overflow: hidden;
 }
 .all-states-grid {
-  padding: 4px 18px 20px;
+  padding: 4px 18px 18px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   overflow-y: auto;
 }

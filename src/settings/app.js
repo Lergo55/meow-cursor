@@ -55,7 +55,7 @@
   const thumbBuffers = new Map();
 
   const HOME_STATES = ['move', 'click', 'scroll', 'shake', 'rest', 'volume'];
-  const ALL_STATES = ['move', 'click', 'drag', 'scroll', 'shake', 'rest', 'volume', 'play'];
+  const ALL_STATES = ['move', 'click', 'drag', 'scroll', 'shake', 'rest', 'volume', 'play', 'special'];
   const QUICK_PICK_IDS = ['shorthair', 'tabby', 'corgi', 'red_panda', 'capybara'];
 
   const EYE_RING_SWATCHES = ['#f2c144', '#67c3ff', '#76d472', '#f2788a', '#ffffff', '#221c18'];
@@ -85,6 +85,10 @@
     settings = Object.assign({}, settings, partial);
     if (partial.actions) {
       settings.actions = Object.assign({}, settings.actions, partial.actions);
+    }
+    if (partial.specialActions) {
+      settings.specialActions = Object.assign({}, settings.specialActions, partial.specialActions);
+      partial = Object.assign({}, partial, { specialActions: settings.specialActions });
     }
     if (window.meowAPI) {
       window.meowAPI.updateSettings(partial);
@@ -179,6 +183,11 @@
     const grid = $('allStatesGrid');
     grid.innerHTML = '';
     const dict = t();
+    const curPet = getPetById(settings.animalId, settings.customPets);
+    const spDef =
+      window.MeowInteractions && curPet
+        ? window.MeowInteractions.getSpecialInteraction(curPet.id, curPet.archetype)
+        : null;
     ALL_STATES.forEach((mode) => {
       const card = document.createElement('div');
       card.className = 'modal-state-card';
@@ -186,23 +195,33 @@
 
       const c = document.createElement('canvas');
       c.width = 192;
-      c.height = 164;
+      c.height = 148;
       card.appendChild(c);
 
       const name = document.createElement('div');
       name.className = 'modal-state-name';
-      name.textContent = dict.states[mode].label;
+      name.textContent =
+        mode === 'special' && spDef
+          ? settings.language === 'zh'
+            ? `专属 · ${spDef.labelZh}`
+            : `Special · ${spDef.labelEn}`
+          : dict.states[mode].label;
       card.appendChild(name);
 
       const desc = document.createElement('div');
       desc.className = 'modal-state-desc';
-      desc.textContent = dict.states[mode].desc;
+      desc.textContent =
+        mode === 'special' && spDef
+          ? settings.language === 'zh'
+            ? spDef.descZh
+            : spDef.descEn
+          : dict.states[mode].desc;
       card.appendChild(desc);
 
       card.addEventListener('click', () => {
         if (settings.sounds) {
           const pet = getPetById(settings.animalId, settings.customPets);
-          const theme = mode === 'play' || settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
+          const theme = mode === 'play' || mode === 'special' || settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
           window.MeowSound.play(pet.voice || 'cat', mode === 'play' ? 'click' : mode, settings.volume, theme);
         }
       });
@@ -494,6 +513,56 @@
       row.appendChild(sw);
       list.appendChild(row);
     });
+
+    // Per-pet signature interaction switches (16 animals, individually)
+    const head = document.createElement('div');
+    head.className = 'setting-row';
+    const headInfo = document.createElement('div');
+    const headTitle = document.createElement('div');
+    headTitle.className = 'row-title';
+    headTitle.textContent = dict.specialPerPetTitle;
+    const headSub = document.createElement('div');
+    headSub.className = 'row-sub';
+    headSub.textContent = dict.specialPerPetDesc;
+    headInfo.appendChild(headTitle);
+    headInfo.appendChild(headSub);
+    head.appendChild(headInfo);
+    list.appendChild(head);
+
+    const interactions = window.MeowInteractions;
+    const specialMasterOn = settings.actions.special !== false;
+    head.style.opacity = specialMasterOn ? '1' : '0.48';
+    BUILTIN_PETS.forEach((pet) => {
+      const def = interactions ? interactions.getSpecialInteraction(pet.id, pet.archetype) : null;
+      const row = document.createElement('div');
+      row.className = 'setting-row';
+      row.style.opacity = specialMasterOn ? '1' : '0.48';
+      const info = document.createElement('div');
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.textContent =
+        petDisplayName(pet) + ' · ' + (def ? (settings.language === 'zh' ? def.labelZh : def.labelEn) : '');
+      const sub = document.createElement('div');
+      sub.className = 'row-sub';
+      sub.textContent = def ? (settings.language === 'zh' ? def.descZh : def.descEn) : '';
+      info.appendChild(title);
+      info.appendChild(sub);
+      const sw = document.createElement('label');
+      sw.className = 'switch';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !settings.specialActions || settings.specialActions[pet.id] !== false;
+      cb.addEventListener('change', () => {
+        patchSettings({ specialActions: { [pet.id]: cb.checked } });
+      });
+      const sl = document.createElement('span');
+      sl.className = 'slider';
+      sw.appendChild(cb);
+      sw.appendChild(sl);
+      row.appendChild(info);
+      row.appendChild(sw);
+      list.appendChild(row);
+    });
   }
 
   // ==================== SYNC ALL TEXT & CONTROLS ====================
@@ -656,6 +725,11 @@
 
     renderCategoryTabs();
     renderActionsTab();
+    if (isAllStatesOpen) buildAllStatesModal();
+    if (activeDrawer === 'animal') {
+      renderAnimalGrid();
+      renderColorPresets();
+    }
     drawAvatarBadge();
     syncSliderFills();
   }
@@ -678,9 +752,9 @@
     ctx.clearRect(0, 0, 22, 22);
     renderClickMarker(ctx, 11, 11, {
       pointerMode: settings.pointerMode === 'own' ? 'themed' : settings.pointerMode,
-      pointerTheme: (pet && pet.pointerTheme) || 'yarn',
+      pointerTheme: (pet && pet.pointerTheme) || 'yarn', petId: pet && pet.id,
       pointerColor: settings.pointerColor,
-      pointerSize: settings.pointerMode === 'dot' ? 1.2 : 0.78,
+      pointerSize: settings.pointerMode === 'dot' ? 1.2 : settings.pointerMode === 'paw' ? 0.85 : 0.50,
       clickPulse: 0,
       time: 0.4,
       walkPhase: 0
@@ -695,9 +769,9 @@
     ctx.clearRect(0, 0, 30, 30);
     renderClickMarker(ctx, 15, 15, {
       pointerMode: 'themed',
-      pointerTheme: (pet && pet.pointerTheme) || 'yarn',
+      pointerTheme: (pet && pet.pointerTheme) || 'yarn', petId: pet && pet.id,
       pointerColor: settings.pointerColor,
-      pointerSize: 1.05,
+      pointerSize: 0.68,
       clickPulse: 0,
       time: 0.4,
       walkPhase: 0
@@ -740,7 +814,7 @@
   function triggerStagePreview(mode) {
     forcedStageMode = mode;
     forcedStageUntil = performance.now() + (mode === 'rest' || mode === 'shake' ? 3200 : 1800);
-    if (mode === 'click') {
+    if (mode === 'click' || mode === 'special') {
       stageClickPulse = 1.0;
       stagePropTimer = 0.62;
       stagePropSpinVel = -14;
@@ -805,7 +879,11 @@
       stageIsDragging = false;
       stageDownX = p.x;
       stageDownY = p.y;
-      triggerStagePreview('click');
+      // Clicking directly on the pet's body on the studio mat previews its unique signature interaction!
+      const petCenterX = p.w * 0.5 + stagePetX;
+      const petCenterY = p.h * 0.56 - 10 + stagePetY;
+      const hitPet = Math.hypot(p.x - petCenterX, p.y - petCenterY) < 58;
+      triggerStagePreview(hitPet ? 'special' : 'click');
     });
 
     window.addEventListener('mouseup', () => {
@@ -911,7 +989,7 @@
       archetype: pet.archetype,
       pattern: pet.pattern,
       voice: pet.voice,
-      pointerTheme: pet.pointerTheme || 'yarn',
+      pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
       primaryColor: settings.primaryColor,
       secondaryColor: settings.secondaryColor,
       eyeRingColor: settings.eyeRingColor,
@@ -1004,6 +1082,12 @@
         mode = forcedStageMode;
         if (mode === 'click') {
           actionProgress = (nowMs % 580) / 580;
+        } else if (mode === 'special') {
+          const def = window.MeowInteractions
+            ? window.MeowInteractions.getSpecialInteraction(pet.id, pet.archetype)
+            : null;
+          const cycleMs = Math.round(((def && def.duration) || 1) * 1000) + 450;
+          actionProgress = Math.min(1, (nowMs % cycleMs) / (((def && def.duration) || 1) * 1000));
         } else if (mode === 'volume') {
           actionProgress = (nowMs % 820) / 820;
         } else if (mode === 'scroll') {
@@ -1114,8 +1198,12 @@
 
       const petDrawX = cx + stagePetX;
       const petDrawY = cy - 10 + stagePetY;
-      const markerX = stageHovering ? stagePointerX : cx - 50;
-      const markerY = stageHovering ? stagePointerY : cy + 32;
+      const specialDef =
+        mode === 'special' && window.MeowInteractions
+          ? window.MeowInteractions.getSpecialInteraction(pet.id, pet.archetype)
+          : null;
+      const markerX = specialDef ? petDrawX - stageFacing * 54 : stageHovering ? stagePointerX : cx - 50;
+      const markerY = specialDef ? petDrawY + 18 : stageHovering ? stagePointerY : cy + 32;
 
       const lookDx = markerX - petDrawX;
       const lookDy = markerY - petDrawY;
@@ -1145,14 +1233,20 @@
         lookX: (lookDx / lookDist) * stageFacing,
         lookY: lookDy / lookDist,
         actionProgress,
-        volumeKind: stageVolumeKind
+        volumeKind: stageVolumeKind,
+        specialActive: mode === 'special',
+        specialKind: specialDef ? specialDef.kind : null,
+        specialMotion: specialDef ? specialDef.motion : null,
+        specialEffect: specialDef ? specialDef.effect : null,
+        specialPose: specialDef ? specialDef.pose : null,
+        specialProgress: mode === 'special' ? actionProgress : 0
       };
 
       const drawStageMarker = () => {
         if (settings.pointerMode === 'own') return;
         renderClickMarker(sctx, markerX, markerY, {
           pointerMode: settings.pointerMode,
-          pointerTheme: pet.pointerTheme || 'yarn',
+          pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
           pointerColor: settings.pointerColor,
           pointerSize: (settings.pointerSize || 1) * 1.15,
           clickPulse: stageClickPulse,
@@ -1164,10 +1258,10 @@
       };
 
       const drawStageInteraction = () => {
-        if (settings.pointerMode !== 'themed') return;
+        if (settings.pointerMode !== 'themed' && mode !== 'special') return;
         renderPropInteraction(sctx, petDrawX, petDrawY, markerX, markerY, {
           pointerMode: settings.pointerMode,
-          pointerTheme: pet.pointerTheme || 'yarn',
+          pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
           pointerColor: settings.pointerColor,
           pointerSize: (settings.pointerSize || 1) * 1.15,
           petScale: Math.max(0.75, Math.min(1.28, settings.scale || 1)) * 1.52,
@@ -1175,7 +1269,10 @@
           facing: stageFacing,
           time: tSec,
           propInteractActive: stagePropTimer > 0,
-          propInteractProgress: stagePropTimer > 0 ? 1 - stagePropTimer / 0.62 : 0
+          propInteractProgress: stagePropTimer > 0 ? 1 - stagePropTimer / 0.62 : 0,
+          specialActive: mode === 'special',
+          specialEffect: specialDef ? specialDef.effect : null,
+          specialProgress: mode === 'special' ? actionProgress : 0
         });
       };
 
@@ -1220,20 +1317,34 @@
       }
 
       const isPlay = mode === 'play';
+      const isSpecial = mode === 'special';
+      const specialDef =
+        isSpecial && window.MeowInteractions
+          ? window.MeowInteractions.getSpecialInteraction(pet.id, pet.archetype)
+          : null;
       const cycle = (tSec * 1.15) % 1;
+      const specialCycle = specialDef
+        ? Math.min(1, ((tSec * 1000) % (specialDef.duration * 1000 + 450)) / (specialDef.duration * 1000))
+        : cycle;
       const miniState = {
         mode: isPlay ? 'click' : mode,
         time: tSec,
         walkPhase: tSec * 8.6,
         rollAngle: tSec * 6.0,
         facing: 1,
-        lookX: isPlay ? -0.4 : -0.25,
-        lookY: isPlay ? 0.15 : 0,
-        actionProgress: isPlay ? cycle : (tSec * 1.35) % 1,
-        volumeKind: 'up'
+        lookX: isPlay || isSpecial ? -0.4 : -0.25,
+        lookY: isPlay || isSpecial ? 0.15 : 0,
+        actionProgress: isSpecial ? specialCycle : isPlay ? cycle : (tSec * 1.35) % 1,
+        volumeKind: 'up',
+        specialActive: isSpecial,
+        specialKind: specialDef ? specialDef.kind : null,
+        specialMotion: specialDef ? specialDef.motion : null,
+        specialEffect: specialDef ? specialDef.effect : null,
+        specialPose: specialDef ? specialDef.pose : null,
+        specialProgress: isSpecial ? specialCycle : 0
       };
 
-      const petX = isPlay ? w * 0.62 : w / 2;
+      const petX = isPlay || isSpecial ? w * 0.62 : w / 2;
       const petY = h * 0.57;
       renderPetSticker(
         cctx,
@@ -1242,31 +1353,34 @@
         pet,
         Object.assign({}, baseStyle, {
           scale: 1,
-          renderScale: isPlay ? renderScale * 0.94 : renderScale,
+          renderScale: isPlay || isSpecial ? renderScale * 0.94 : renderScale,
           drawGroundShadow: true
         }),
         miniState,
         buf
       );
 
-      if (isPlay) {
+      if (isPlay || isSpecial) {
         const propX = w * 0.25;
         const propY = h * 0.66;
         renderPropInteraction(cctx, petX, petY, propX, propY, {
           pointerMode: 'themed',
-          pointerTheme: pet.pointerTheme || 'yarn',
+          pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
           pointerColor: settings.pointerColor,
           pointerSize: 1.12,
           petScale: renderScale * 0.94,
-          mode: 'click',
+          mode: isSpecial ? 'special' : 'click',
           facing: 1,
           time: tSec,
           propInteractActive: true,
-          propInteractProgress: cycle
+          propInteractProgress: cycle,
+          specialActive: isSpecial,
+          specialEffect: specialDef ? specialDef.effect : null,
+          specialProgress: isSpecial ? specialCycle : 0
         });
         renderClickMarker(cctx, propX, propY, {
           pointerMode: 'themed',
-          pointerTheme: pet.pointerTheme || 'yarn',
+          pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
           pointerColor: settings.pointerColor,
           pointerSize: 1.18,
           clickPulse: Math.max(0, 1 - cycle * 1.5),
@@ -1298,7 +1412,7 @@
     $('statusPill').addEventListener('click', () => patchSettings({ enabled: !settings.enabled }));
     $('stageToyChip').addEventListener('click', (e) => {
       e.stopPropagation();
-      triggerStagePreview('click');
+      triggerStagePreview('special');
     });
     $('btnSettings').addEventListener('click', () => setDrawer('settings'));
     $('btnAllStates').addEventListener('click', () => setAllStatesModal(true));
@@ -1474,10 +1588,13 @@
   setupStageInteractions();
   bindEvents();
 
-  // Preload all 112 high-res 3D clay sprites and refresh static thumbnails seamlessly once decoded
+  // Preload all 256 high-res 3D clay sprites & prop sprites and refresh static thumbnails seamlessly once decoded
   if (window.MeowRenderer && window.MeowRenderer.onSpriteLoaded) {
     window.MeowRenderer.onSpriteLoaded(() => {
+      const pet = getPetById(settings.animalId, settings.customPets);
       drawAvatarBadge();
+      drawStageToyChipIcon(pet);
+      drawThemedPointerPreviewIcon(pet);
       renderQuickDock();
       if (activeDrawer === 'animal') renderAnimalGrid();
     });
@@ -1488,6 +1605,8 @@
     window.meowAPI.getSettings().then((loaded) => {
       if (loaded) {
         settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+        settings.actions = Object.assign({}, DEFAULT_SETTINGS.actions, loaded.actions);
+        settings.specialActions = Object.assign({}, DEFAULT_SETTINGS.specialActions, loaded.specialActions);
         const pet = getPetById(settings.animalId, settings.customPets);
         if (pet && pet.category) activeCategory = pet.category;
       }
@@ -1498,6 +1617,8 @@
 
     window.meowAPI.onSettingsUpdated((next) => {
       settings = Object.assign({}, DEFAULT_SETTINGS, next);
+      settings.actions = Object.assign({}, DEFAULT_SETTINGS.actions, next && next.actions);
+      settings.specialActions = Object.assign({}, DEFAULT_SETTINGS.specialActions, next && next.specialActions);
       syncUI();
     });
   } else {

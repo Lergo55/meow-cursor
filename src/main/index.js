@@ -43,7 +43,8 @@ function loadSettings() {
     if (fs.existsSync(file)) {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
       settings = Object.assign({}, DEFAULT_SETTINGS, raw, {
-        actions: Object.assign({}, DEFAULT_SETTINGS.actions, raw.actions || {})
+        actions: Object.assign({}, DEFAULT_SETTINGS.actions, raw.actions || {}),
+        specialActions: Object.assign({}, DEFAULT_SETTINGS.specialActions, raw.specialActions || {})
       });
     }
   } catch (err) {
@@ -476,6 +477,9 @@ function applySettingsPatch(partial) {
   settings = Object.assign({}, settings, partial);
   if (partial && partial.actions) {
     settings.actions = Object.assign({}, settings.actions, partial.actions);
+  }
+  if (partial && partial.specialActions) {
+    settings.specialActions = Object.assign({}, settings.specialActions, partial.specialActions);
   }
 
   saveSettings();
