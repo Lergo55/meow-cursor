@@ -103,6 +103,14 @@
     const pet = window.MeowPets.getPetById(settings.animalId, settings.customPets);
     stateMachine.setPetId(pet.id, pet.archetype);
     stateMachine.setScale(settings.scale || 1.0);
+    if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
+      const resolvedPreset = window.MeowRenderer.resolveVariantPresetId
+        ? window.MeowRenderer.resolveVariantPresetId(pet, settings)
+        : settings.presetId;
+      if (resolvedPreset) {
+        window.MeowRenderer.preloadPresetSprites(pet.id, resolvedPreset);
+      }
+    }
   }
 
   let lastFrameMs = performance.now();
@@ -184,11 +192,11 @@
 
     const pet = window.MeowPets.getPetById(settings.animalId, settings.customPets);
     const petStyle = {
+      presetId: settings.presetId || null,
       primaryColor: settings.primaryColor || pet.defaultPrimary,
       secondaryColor: settings.secondaryColor || pet.defaultSecondary,
-      eyeRingColor: settings.eyeRingColor || pet.defaultEyeRing,
       shading: settings.shading,
-      artStyle: settings.artStyle || 'clay',
+      artStyle: 'clay',
       outlineEnabled: settings.outlineEnabled,
       outlineWidth: settings.outlineWidth,
       scale: settings.scale || 1.0,

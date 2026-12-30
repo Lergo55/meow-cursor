@@ -9,194 +9,283 @@
 </head>
 <body>
   <div class="app-shell" id="appShell">
-    <!-- Top Studio Header -->
-    <header class="topbar">
-      <div class="brand drag-region">
-        <div class="brand-badge">
-          <canvas id="brandIconCanvas" width="32" height="32"></canvas>
-        </div>
-        <span class="brand-name" id="brandName">MeowCursor</span>
-        <span class="brand-version">2.2</span>
+    <!-- ==================== COLUMN 1: LEFT NAVIGATION RAIL ==================== -->
+    <aside class="nav-rail">
+      <div class="rail-brand drag-region">
+        <img class="brand-icon-img" id="brandIconImg" src="../assets/app-icon.png" alt="MeowCursor" />
+        <span class="brand-version">2.3</span>
       </div>
-      <div class="topbar-actions">
-        <button class="pill-btn" id="btnAllStates" type="button">全部动作</button>
-        <button class="pill-btn pill-compact" id="btnLang" type="button" title="中文 / English">EN</button>
-        <button class="icon-circle-btn" id="btnSettings" type="button" aria-label="Settings">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+
+      <nav class="rail-nav" id="railNav" aria-label="Studio navigation">
+        <button class="rail-btn active" data-view="pets" id="navBtnPets" type="button">
+          <span class="rail-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/>
+              <path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>
+            </svg>
+          </span>
+          <span class="rail-label" id="navLabelPets">宠物</span>
+        </button>
+
+        <button class="rail-btn" data-view="actions" id="navBtnActions" type="button">
+          <span class="rail-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
+            </svg>
+          </span>
+          <span class="rail-label" id="navLabelActions">动作</span>
+        </button>
+
+        <button class="rail-btn" data-view="cursor" id="navBtnCursor" type="button">
+          <span class="rail-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/>
+            </svg>
+          </span>
+          <span class="rail-label" id="navLabelCursor">指针</span>
+        </button>
+
+        <button class="rail-btn" data-view="general" id="navBtnGeneral" type="button">
+          <span class="rail-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </span>
+          <span class="rail-label" id="navLabelGeneral">设置</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <button class="rail-lang-btn" id="btnLang" type="button" title="中文 / English">EN</button>
+        <button class="rail-quit-btn" id="btnQuit" type="button" title="退出 MeowCursor">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>
           </svg>
         </button>
-        <button class="avatar-circle-btn" id="btnAnimalDrawer" type="button" aria-label="Choose animal">
-          <canvas id="avatarCanvas" width="44" height="44"></canvas>
+      </div>
+    </aside>
+
+    <!-- ==================== COLUMN 2: PERSISTENT LIVE 3D CLAY STAGE ==================== -->
+    <section class="stage-column">
+      <div class="stage-topbar drag-region">
+        <button class="status-pill no-drag" id="statusPill" type="button">
+          <span class="status-dot"></span>
+          <span id="statusPillText">运行中 · Alt + Shift + C</span>
         </button>
-        <div class="win-controls">
+        <label class="switch no-drag" title="Toggle pet cursor">
+          <input type="checkbox" id="toggleMaster" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <!-- Interactive Live 3D Diorama Card -->
+      <div class="stage-card" id="stageContainer">
+        <button class="stage-toy-chip" id="stageToyChip" type="button" title="Click to trigger signature interaction">
+          <canvas id="stageToyChipCanvas" width="44" height="44"></canvas>
+          <span id="stageToyChipLabel">专属 · 月亮铃铛</span>
+        </button>
+
+        <canvas id="stageCanvas"></canvas>
+
+        <div class="stage-pet-meta">
+          <div class="stage-pet-name-row">
+            <h1 class="stage-pet-name" id="heroTitle">短毛黑猫</h1>
+            <button class="stage-special-pill" id="stageSpecialPill" type="button">✨ 扑光标</button>
+          </div>
+          <div class="stage-sub-status" id="masterCardSub">已开启 · 替换系统指针 · 专属 · 月亮铃铛</div>
+          <div class="stage-hint" id="stageHint">在舞台上移动、点击、滚轮或快速晃动即可互动</div>
+        </div>
+      </div>
+
+      <!-- Instant 1-Click Stage Action Bar -->
+      <div class="stage-actions-card">
+        <div class="stage-actions-head">
+          <span class="stage-actions-title" id="quickPreviewTitle">动作试玩</span>
+          <button class="stage-all-link" id="btnAllStates" type="button">全部 9 种 ›</button>
+        </div>
+        <div class="stage-preview-row" id="stagePreviewRow"></div>
+      </div>
+
+      <p class="tray-hint" id="trayHint"></p>
+    </section>
+
+    <!-- ==================== COLUMN 3: SPACIOUS WORKSPACE PANEL ==================== -->
+    <main class="workspace-column">
+      <header class="workspace-header drag-region">
+        <div class="workspace-heading">
+          <h2 class="workspace-title" id="workspaceTitle">宠物工坊</h2>
+          <span class="workspace-sub" id="workspaceSub">22 只 3D 软陶萌宠 · 一宠一物专属挂件</span>
+        </div>
+        <div class="win-controls no-drag">
           <button class="win-btn" id="btnMinimize" type="button" title="Minimize">─</button>
           <button class="win-btn win-close" id="btnClose" type="button" title="Hide to tray">✕</button>
         </div>
-      </div>
-    </header>
+      </header>
 
-    <!-- Main Studio Body -->
-    <main class="main-body">
-      <section class="home-grid">
-        <!-- Left Column: Status, Hero, Master Card, Quick Pet Bar & Footer -->
-        <div class="left-panel">
-          <div class="hero-copy">
-            <button class="status-pill" id="statusPill" type="button">
-              <span class="status-dot"></span>
-              <span id="statusPillText">运行中 · Alt + Shift + C</span>
-            </button>
+      <div class="workspace-body">
+        <!-- ========== VIEW 1: PETS STUDIO ========== -->
+        <section class="view-pane active" id="viewPets">
+          <div class="category-bar" id="categoryTabs"></div>
 
-            <h1 class="hero-title" id="heroTitle">你的指针是短毛黑猫</h1>
-            <p class="hero-desc" id="heroDesc"></p>
-
-            <div class="master-card">
-              <div class="master-card-text">
-                <div class="master-card-title" id="masterCardTitle">短毛黑猫指针</div>
-                <div class="master-card-sub" id="masterCardSub">已开启 · 替换系统指针</div>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="toggleMaster" checked />
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <!-- 1-Click Quick-Pick Favorite Pets Strip -->
-            <div class="quick-dock">
-              <div class="quick-dock-header">
-                <span class="quick-dock-label" id="quickDockLabel">快捷切换</span>
-                <button class="quick-more-link" id="btnQuickMore" type="button">全部 16 只 ›</button>
-              </div>
-              <div class="quick-dock-row" id="quickDockRow"></div>
-            </div>
-          </div>
-
-          <div class="left-footer">
-            <p class="tray-hint" id="trayHint"></p>
-            <button class="text-quit-btn" id="btnQuit" type="button">退出 MeowCursor</button>
-          </div>
-        </div>
-
-        <!-- Center/Right Interactive Diorama Stage + 6 Live Action Cards -->
-        <div class="stage-panel">
-          <div class="stage-card" id="stageContainer">
-            <button class="stage-toy-chip" id="stageToyChip" type="button" title="Click to play with prop">
-              <canvas id="stageToyChipCanvas" width="44" height="44"></canvas>
-              <span id="stageToyChipLabel">专属 · 毛线球</span>
-            </button>
-            <canvas id="stageCanvas"></canvas>
-            <div class="stage-hint" id="stageHint"></div>
-          </div>
-
-          <div class="states-grid" id="statesStrip"></div>
-        </div>
-      </section>
-
-      <!-- Floating Slide-Over Drawer: Choose Your Animal -->
-      <aside class="drawer" id="animalDrawer" aria-hidden="true">
-        <div class="drawer-header">
-          <h2 class="drawer-title" id="animalDrawerTitle">选择你的动物</h2>
-          <button class="drawer-close" data-close-drawer type="button">✕</button>
-        </div>
-
-        <div class="drawer-scroll">
-          <div class="category-tabs" id="categoryTabs"></div>
-
-          <div class="animal-grid" id="animalGrid"></div>
-
-          <!-- Model Style Switcher (3D Clay 8-frame Sprites vs Custom-Color 60fps Rig) -->
-          <div class="drawer-section" style="margin-top: 2px;">
-            <div class="section-label" id="artStyleLabel">模型风格</div>
-            <div class="segmented-tabs" id="artStyleTabs" style="margin: 6px 0 0; grid-template-columns: 1fr 1fr;">
-              <button class="seg-tab active" data-art-style="clay" id="btnStyleClay" type="button">3D 软陶实拍</button>
-              <button class="seg-tab" data-art-style="vector" id="btnStyleVector" type="button">自由换色模型</button>
-            </div>
-          </div>
-
-          <!-- Drag & Drop .catcursor / image zone -->
-          <div class="dropzone" id="dropzone">
-            <span class="dropzone-label" id="dropHint">拖入 .catcursor 或图片文件</span>
-            <div class="dropzone-btns">
-              <button class="mini-btn" id="btnAddFile" type="button">添加文件</button>
-              <button class="mini-btn mini-btn-ghost" id="btnExportFile" type="button" title="Export preset">导出</button>
-            </div>
-            <input type="file" id="fileInput" accept=".catcursor,.json,image/png,image/webp,image/gif,image/jpeg" hidden />
-          </div>
-
-          <!-- Shading Toggle -->
-          <div class="setting-row-card">
-            <div>
-              <div class="row-title" id="shadingTitle">柔和光影</div>
-              <div class="row-sub" id="shadingDesc">关闭后呈现扁平贴纸风格</div>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="toggleShading" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <!-- Sticker Outline -->
-          <div class="setting-row-card">
-            <div>
-              <div class="row-title" id="outlineTitle">贴纸白边</div>
-              <div class="row-sub" id="outlineDesc">白色模切轮廓与柔和投影</div>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="toggleOutline" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="drawer-section" id="outlineWidthSection">
-            <div class="slider-header">
-              <span class="section-label" id="outlineWidthLabel">白边粗细</span>
-              <span class="slider-val" id="outlineWidthValue">3.5px</span>
-            </div>
-            <input type="range" class="range-input" id="rangeOutlineWidth" min="15" max="60" step="5" value="35" />
-          </div>
-
-          <!-- Colors Section -->
-          <div class="drawer-section">
-            <div class="section-label" id="coloursSectionLabel">配色</div>
+          <!-- Official 3D Clay Color Presets Bar (always visible, zero scrolling!) -->
+          <div class="preset-bar" id="colorsWrap">
+            <span class="preset-bar-label" id="coloursSectionLabel">短毛黑猫 · 配色</span>
             <div class="preset-pills" id="colorPresets"></div>
           </div>
 
-          <!-- Eye Ring Color -->
-          <div class="drawer-section">
-            <div class="section-label" id="eyeRingLabel">眼圈颜色</div>
-            <div class="swatch-row" id="eyeRingSwatches"></div>
-          </div>
+          <div class="animal-grid" id="animalGrid"></div>
 
-          <!-- Size Slider -->
-          <div class="drawer-section">
-            <div class="slider-header">
-              <span class="section-label" id="sizeLabel">宠物尺寸</span>
-              <span class="slider-val" id="sizeValue">100%</span>
+          <!-- Compact Studio Appearance Bento -->
+          <div class="studio-card">
+            <div class="dual-sliders">
+              <div class="slider-box">
+                <div class="slider-header">
+                  <span class="section-label" id="sizeLabel">宠物尺寸</span>
+                  <span class="slider-val" id="sizeValue">100%</span>
+                </div>
+                <input type="range" class="range-input" id="rangeScale" min="55" max="180" step="5" value="100" />
+              </div>
+
+              <div class="slider-box" id="outlineWidthSection">
+                <div class="slider-header">
+                  <span class="section-label" id="outlineWidthLabel">白边粗细</span>
+                  <span class="slider-val" id="outlineWidthValue">3.5px</span>
+                </div>
+                <input type="range" class="range-input" id="rangeOutlineWidth" min="15" max="60" step="5" value="35" />
+              </div>
             </div>
-            <input type="range" class="range-input" id="rangeScale" min="55" max="180" step="5" value="100" />
+
+            <div class="dual-toggles">
+              <div class="mini-toggle-card">
+                <div>
+                  <div class="mini-toggle-title" id="outlineTitle">贴纸白边</div>
+                  <div class="mini-toggle-sub" id="outlineDesc">模切轮廓与投影</div>
+                </div>
+                <label class="switch switch-sm">
+                  <input type="checkbox" id="toggleOutline" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="mini-toggle-card">
+                <div>
+                  <div class="mini-toggle-title" id="shadingTitle">柔和光影</div>
+                  <div class="mini-toggle-sub" id="shadingDesc">立体软陶质感</div>
+                </div>
+                <label class="switch switch-sm">
+                  <input type="checkbox" id="toggleShading" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
           </div>
-        </div>
-      </aside>
 
-      <!-- Floating Slide-Over Drawer: Settings (Cursor / Actions / General) -->
-      <aside class="drawer" id="settingsDrawer" aria-hidden="true">
-        <div class="drawer-header">
-          <h2 class="drawer-title" id="settingsDrawerTitle">设置</h2>
-          <button class="drawer-close" data-close-drawer type="button">✕</button>
-        </div>
+          <!-- Custom Pet Import / Export Dropzone -->
+          <div class="dropzone" id="dropzone">
+            <div class="dropzone-left">
+              <span class="dropzone-icon">📦</span>
+              <span class="dropzone-label" id="dropHint">拖入 .catcursor 或图片文件自定义宠物</span>
+            </div>
+            <div class="dropzone-btns">
+              <button class="mini-btn mini-btn-primary" id="btnAddFile" type="button">添加文件</button>
+              <button class="mini-btn" id="btnExportFile" type="button">导出</button>
+            </div>
+            <input type="file" id="fileInput" accept=".catcursor,.json,image/png,image/webp,image/gif,image/jpeg" hidden />
+          </div>
+        </section>
 
-        <div class="segmented-tabs" id="settingsTabs">
-          <button class="seg-tab active" data-tab="cursor" id="tabBtnCursor" type="button">指针</button>
-          <button class="seg-tab" data-tab="actions" id="tabBtnActions" type="button">动作</button>
-          <button class="seg-tab" data-tab="general" id="tabBtnGeneral" type="button">通用</button>
-        </div>
+        <!-- ========== VIEW 2: ACTIONS & SIGNATURE INTERACTIONS ========== -->
+        <section class="view-pane" id="viewActions">
+          <div class="section-head-row">
+            <span class="section-heading" id="actionsCoreTitle">基础与招牌动作（点击卡片实时试玩）</span>
+            <span class="section-badge" id="actionsIntro">按需开关</span>
+          </div>
+          <div class="actions-bento-grid" id="coreActionsGrid"></div>
 
-        <div class="drawer-scroll">
-          <!-- TAB: CURSOR -->
-          <div class="tab-pane active" id="paneCursor">
-            <div class="pane-intro" id="cursorIntro">标记你精确点击的位置</div>
+          <div class="section-head-row" style="margin-top: 16px;" id="specialSectionHead">
+            <div>
+              <span class="section-heading" id="specialPerPetTitle">22 只动物专属光标互动</span>
+              <div class="row-sub" id="specialPerPetDesc">关掉后该动物不再主动触发专属动作</div>
+            </div>
+          </div>
+          <div class="special-pets-grid" id="specialPetsGrid"></div>
+        </section>
 
+        <!-- ========== VIEW 3: CURSOR & DISPLAY ========== -->
+        <section class="view-pane" id="viewCursor">
+          <div class="section-head-row">
+            <span class="section-heading" id="cursorModeHeading">指针标记样式</span>
+            <span class="section-badge" id="cursorIntro">标记精确点击位置</span>
+          </div>
+
+          <div class="pointer-mode-grid" id="pointerModeGrid">
+            <button class="pointer-card" data-mode="themed" type="button">
+              <div class="pointer-card-icon">
+                <canvas id="themedPointerIcon" width="76" height="76" style="width:38px;height:38px;"></canvas>
+              </div>
+              <div class="pointer-card-meta">
+                <span class="pointer-card-label" id="modeThemedLabel">专属 · 月亮铃铛</span>
+                <span class="pointer-card-sub" id="modeThemedSub">3D 软陶专属互动挂件</span>
+              </div>
+            </button>
+
+            <button class="pointer-card" data-mode="paw" type="button">
+              <div class="pointer-card-icon">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="currentColor">
+                  <ellipse cx="16" cy="20.5" rx="6.5" ry="5.2" />
+                  <ellipse cx="9" cy="13.2" rx="2.6" ry="3.2" transform="rotate(-18 9 13.2)" />
+                  <ellipse cx="13.6" cy="9.8" rx="2.6" ry="3.4" transform="rotate(-6 13.6 9.8)" />
+                  <ellipse cx="18.4" cy="9.8" rx="2.6" ry="3.4" transform="rotate(6 18.4 9.8)" />
+                  <ellipse cx="23" cy="13.2" rx="2.6" ry="3.2" transform="rotate(18 23 13.2)" />
+                </svg>
+              </div>
+              <div class="pointer-card-meta">
+                <span class="pointer-card-label" id="modePawLabel">猫爪印</span>
+                <span class="pointer-card-sub" id="modePawSub">简约可爱肉垫标记</span>
+              </div>
+            </button>
+
+            <button class="pointer-card" data-mode="dot" type="button">
+              <div class="pointer-card-icon">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+                  <circle cx="12" cy="12" r="5" />
+                </svg>
+              </div>
+              <div class="pointer-card-meta">
+                <span class="pointer-card-label" id="modeDotLabel">小圆点</span>
+                <span class="pointer-card-sub" id="modeDotSub">极致轻量精准定位</span>
+              </div>
+            </button>
+
+            <button class="pointer-card" data-mode="own" type="button">
+              <div class="pointer-card-icon">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
+                  <path d="M5 3l14 9-6.5 1.5L10 20 5 3z" />
+                </svg>
+              </div>
+              <div class="pointer-card-meta">
+                <span class="pointer-card-label" id="modeOwnLabel">系统原指针</span>
+                <span class="pointer-card-sub" id="modeOwnSub">保留箭头，宠物伴飞</span>
+              </div>
+            </button>
+          </div>
+
+          <div class="studio-card" id="pointerStyleControls">
+            <div class="slider-box" style="margin-bottom: 14px;">
+              <div class="slider-header">
+                <span class="section-label" id="pointerSizeLabel">标记大小</span>
+                <span class="slider-val" id="pointerSizeVal">100%</span>
+              </div>
+              <input type="range" class="range-input" id="rangePointerSize" min="60" max="180" step="10" value="100" />
+            </div>
+            <div>
+              <span class="section-label" id="pointerColorLabel">标记颜色</span>
+              <div class="swatch-row" id="pointerColorSwatches"></div>
+            </div>
+          </div>
+
+          <div class="studio-card">
             <div class="setting-row">
               <div>
                 <div class="row-title" id="alwaysInFrontTitle">始终置顶于前方</div>
@@ -229,67 +318,12 @@
                 <span class="slider"></span>
               </label>
             </div>
-
-            <div class="pointer-mode-grid" id="pointerModeGrid">
-              <button class="pointer-card" data-mode="themed" type="button">
-                <div class="pointer-card-icon">
-                  <canvas id="themedPointerIcon" width="60" height="60" style="width:30px;height:30px;"></canvas>
-                </div>
-                <span class="pointer-card-label" id="modeThemedLabel">专属 · 毛线球</span>
-              </button>
-              <button class="pointer-card" data-mode="paw" type="button">
-                <div class="pointer-card-icon">
-                  <svg width="26" height="26" viewBox="0 0 32 32" fill="currentColor">
-                    <ellipse cx="16" cy="20.5" rx="6.5" ry="5.2" />
-                    <ellipse cx="9" cy="13.2" rx="2.6" ry="3.2" transform="rotate(-18 9 13.2)" />
-                    <ellipse cx="13.6" cy="9.8" rx="2.6" ry="3.4" transform="rotate(-6 13.6 9.8)" />
-                    <ellipse cx="18.4" cy="9.8" rx="2.6" ry="3.4" transform="rotate(6 18.4 9.8)" />
-                    <ellipse cx="23" cy="13.2" rx="2.6" ry="3.2" transform="rotate(18 23 13.2)" />
-                  </svg>
-                </div>
-                <span class="pointer-card-label" id="modePawLabel">猫爪印</span>
-              </button>
-              <button class="pointer-card" data-mode="dot" type="button">
-                <div class="pointer-card-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                    <circle cx="12" cy="12" r="4.5" />
-                  </svg>
-                </div>
-                <span class="pointer-card-label" id="modeDotLabel">小圆点</span>
-              </button>
-              <button class="pointer-card" data-mode="own" type="button">
-                <div class="pointer-card-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-                    <path d="M5 3l14 9-6.5 1.5L10 20 5 3z" />
-                  </svg>
-                </div>
-                <span class="pointer-card-label" id="modeOwnLabel">系统原指针</span>
-              </button>
-            </div>
-
-            <div id="pointerStyleControls">
-              <div class="drawer-section">
-                <div class="section-label" id="pointerColorLabel">标记颜色</div>
-                <div class="swatch-row" id="pointerColorSwatches"></div>
-              </div>
-              <div class="drawer-section">
-                <div class="slider-header">
-                  <span class="section-label" id="pointerSizeLabel">标记大小</span>
-                  <span class="slider-val" id="pointerSizeVal">100%</span>
-                </div>
-                <input type="range" class="range-input" id="rangePointerSize" min="60" max="180" step="10" value="100" />
-              </div>
-            </div>
           </div>
+        </section>
 
-          <!-- TAB: ACTIONS -->
-          <div class="tab-pane" id="paneActions">
-            <div class="pane-intro" id="actionsIntro">按需关闭不想要的互动动作</div>
-            <div id="actionsList"></div>
-          </div>
-
-          <!-- TAB: GENERAL -->
-          <div class="tab-pane" id="paneGeneral">
+        <!-- ========== VIEW 4: GENERAL & SYSTEM ========== -->
+        <section class="view-pane" id="viewGeneral">
+          <div class="studio-card">
             <div class="setting-row">
               <div>
                 <div class="row-title" id="soundsTitle">动物音效</div>
@@ -301,14 +335,16 @@
               </label>
             </div>
 
-            <div class="drawer-section">
+            <div class="slider-box" style="padding-top: 12px;">
               <div class="slider-header">
                 <span class="section-label" id="volumeTitle">音量大小</span>
                 <span class="slider-val" id="volumeVal">60%</span>
               </div>
               <input type="range" class="range-input" id="rangeVolume" min="0" max="100" step="5" value="60" />
             </div>
+          </div>
 
+          <div class="studio-card">
             <div class="setting-row">
               <div>
                 <div class="row-title" id="startWithWinTitle">开机自动启动</div>
@@ -323,7 +359,7 @@
             <div class="setting-row">
               <div>
                 <div class="row-title" id="hotkeyTitle">全局快捷键</div>
-                <div class="row-sub" id="hotkeyDesc">一键暂停/恢复</div>
+                <div class="row-sub" id="hotkeyDesc">一键暂停/恢复（开会或游戏前很方便）</div>
               </div>
               <button class="hotkey-pill" id="btnHotkey" type="button">Alt + Shift + C</button>
             </div>
@@ -338,21 +374,36 @@
                 <button class="lang-opt" data-lang="en" type="button">EN</button>
               </div>
             </div>
+          </div>
 
-            <div class="drawer-section" style="margin-top: 14px;">
-              <button class="restore-btn" id="btnRestoreCursor" type="button">立即恢复系统指针</button>
+          <div class="studio-card safety-card">
+            <div class="safety-info">
+              <div class="row-title" id="safetyTitle">系统指针应急保护</div>
+              <div class="row-sub" id="safetyDesc">如果原生指针异常隐藏，点击按钮可立即还原</div>
+            </div>
+            <button class="restore-btn" id="btnRestoreCursor" type="button">立即恢复系统指针</button>
+          </div>
+
+          <div class="about-banner">
+            <img class="about-icon" src="../assets/app-icon.png" alt="MeowCursor" />
+            <div class="about-text">
+              <div class="about-title">MeowCursor Studio <span class="about-ver">v2.3.0</span></div>
+              <div class="about-sub" id="aboutSub">100% 本地离线 · 免费开源（MIT）· 22 只 3D 软陶萌宠 · Win / macOS / Linux</div>
             </div>
           </div>
-        </div>
-      </aside>
+        </section>
+      </div>
     </main>
 
-    <!-- All States Showcase Modal -->
+    <!-- All 9 States Showcase Modal -->
     <div class="modal-backdrop" id="allStatesModal" aria-hidden="true">
       <div class="modal-card">
-        <div class="drawer-header">
-          <h2 class="drawer-title" id="allStatesModalTitle">全部动作</h2>
-          <button class="drawer-close" id="btnCloseModal" type="button">✕</button>
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title" id="allStatesModalTitle">全部动作</h2>
+            <p class="modal-sub" id="allStatesModalSub">点击任意卡片即可试听音效并在舞台演示</p>
+          </div>
+          <button class="modal-close" id="btnCloseModal" type="button">✕</button>
         </div>
         <div class="all-states-grid" id="allStatesGrid"></div>
       </div>

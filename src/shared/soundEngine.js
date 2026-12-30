@@ -284,9 +284,16 @@
     }
 
     playPropAccent(ctx, t, vol, theme) {
-      if (theme === 'bell' || theme === 'moon_bell' || theme === 'gold_coin' || theme === 'sapphire') {
-        // Crystalline bell / treasure coin / gemstone harmonic chime!
-        const freqs = theme === 'gold_coin' ? [1568, 2349] : theme === 'sapphire' ? [2093, 3136] : [1760, 2637];
+      if (theme === 'bell' || theme === 'moon_bell' || theme === 'gold_coin' || theme === 'sapphire' || theme === 'star') {
+        // Crystalline bell / treasure coin / gemstone / starlight harmonic chime!
+        const freqs =
+          theme === 'gold_coin'
+            ? [1568, 2349]
+            : theme === 'sapphire'
+            ? [2093, 3136]
+            : theme === 'star'
+            ? [1975, 2960]
+            : [1760, 2637];
         freqs.forEach((freq, idx) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
@@ -300,19 +307,20 @@
           osc.start(t + idx * 0.025);
           osc.stop(t + idx * 0.025 + 0.25);
         });
-      } else if (theme === 'droplet' || theme === 'shell' || theme === 'swim_ring' || theme === 'pearl') {
+      } else if (theme === 'droplet' || theme === 'shell' || theme === 'swim_ring' || theme === 'pearl' || theme === 'lotus_leaf') {
         // Cute water bloop!
         this.playSoftPop(ctx, t, vol * 0.85, 420, 1080);
-      } else if (theme === 'onsen_towel' || theme === 'maple_leaf' || theme === 'red_scarf') {
-        // Cozy warm chime / breeze pop
-        this.playSoftPop(ctx, t, vol * 0.62, 540, 820);
+      } else if (theme === 'onsen_towel' || theme === 'maple_leaf' || theme === 'red_scarf' || theme === 'snowball') {
+        // Cozy warm chime / crisp snow pop
+        this.playSoftPop(ctx, t, vol * 0.62, theme === 'snowball' ? 760 : 540, theme === 'snowball' ? 460 : 820);
       } else if (theme === 'magnifier') {
         // Crisp glass ping
         this.playSoftPop(ctx, t, vol * 0.65, 1180, 1650);
       } else if (
         theme === 'bone' || theme === 'carrot' || theme === 'seed' ||
         theme === 'fish' || theme === 'fish_treat' || theme === 'heart_bread' ||
-        theme === 'bamboo' || theme === 'berry' || theme === 'yuzu'
+        theme === 'bamboo' || theme === 'bamboo_shoot' || theme === 'berry' ||
+        theme === 'yuzu' || theme === 'apple' || theme === 'meat'
       ) {
         // Soft happy nibble pop
         this.playSoftPop(ctx, t + 0.03, vol * 0.65, 620, 380);

@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { spawn } = require('child_process');
 const {
   app,
@@ -9,11 +10,21 @@ const {
   ipcMain,
   screen,
   globalShortcut,
-  nativeImage
+  nativeImage,
+  shell
 } = require('electron');
 
 const { DEFAULT_SETTINGS } = require('../shared/config');
 const { createCatIconPng } = require('./trayIcon');
+
+const IS_WIN = process.platform === 'win32';
+const IS_MAC = process.platform === 'darwin';
+const IS_LINUX = process.platform === 'linux';
+
+// Linux X11/compositor requires transparent visuals enabled before app.whenReady()
+if (IS_LINUX) {
+  app.commandLine.appendSwitch('enable-transparent-visuals');
+}
 
 // Prevent multiple instances
 const gotLock = app.requestSingleInstanceLock();
@@ -27,6 +38,9 @@ let settingsWindow = null;
 let overlayWindows = [];
 let tray = null;
 let hookProc = null;
+let fallbackPollTimer = null;
+let receivedNativeMove = false;
+let permissionNeededKind = null;
 let isQuitting = false;
 let currentHotkey = null;
 let topmostInterval = null;
@@ -62,7 +76,7 @@ function saveSettings() {
   }
 }
 
-// ==================== NATIVE WIN32 HOOK & CURSOR HELPER ====================
+// ==================== CROSS-PLATFORM NATIVE HOOK & FALLBACK POLLER ====================
 function sendHookCommand(cmd) {
   if (hookProc && hookProc.stdin && !hookProc.killed && hookProc.stdin.writable) {
     try {
@@ -72,6 +86,7 @@ function sendHookCommand(cmd) {
 }
 
 function getNativeHwndString(win) {
+  if (!IS_WIN) return null;
   try {
     if (!win || win.isDestroyed()) return null;
     const buf = win.getNativeWindowHandle();
@@ -86,17 +101,21 @@ function getNativeHwndString(win) {
 }
 
 function syncOverlayHwndsToHook() {
-  const hwnds = overlayWindows
-    .map((w) => getNativeHwndString(w))
-    .filter(Boolean);
-  if (hwnds.length > 0) {
-    sendHookCommand('OVERLAY_HWNDS ' + hwnds.join(','));
+  if (IS_WIN) {
+    const hwnds = overlayWindows
+      .map((w) => getNativeHwndString(w))
+      .filter(Boolean);
+    if (hwnds.length > 0) {
+      sendHookCommand('OVERLAY_HWNDS ' + hwnds.join(','));
+    }
   }
   sendHookCommand(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
 }
 
 function syncSystemCursorVisibility() {
-  const shouldHideOsCursor = primaryOverlayReady && settings.enabled && settings.pointerMode !== 'own';
+  const canHideOsCursor = !!hookProc && !permissionNeededKind;
+  const shouldHideOsCursor =
+    canHideOsCursor && primaryOverlayReady && settings.enabled && settings.pointerMode !== 'own';
   sendHookCommand(shouldHideOsCursor ? 'CURSOR_HIDE' : 'CURSOR_RESTORE');
   sendHookCommand(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
 }
@@ -109,7 +128,11 @@ function broadcastHookEvent(payload) {
   }
 }
 
-function convertPhysicalPoint(px, py) {
+function convertHookPoint(px, py) {
+  // macOS Quartz CGEvent coordinates are already in global DIP points
+  if (IS_MAC) {
+    return { x: px, y: py };
+  }
   try {
     return screen.screenToDipPoint({ x: px, y: py });
   } catch (_) {
@@ -117,14 +140,57 @@ function convertPhysicalPoint(px, py) {
   }
 }
 
+// Graceful 60Hz cursor polling fallback (used on pure Wayland, macOS before Accessibility is granted, or dev without compiled helper)
+function startFallbackCursorPolling() {
+  if (fallbackPollTimer || isQuitting) return;
+  let lastX = null;
+  let lastY = null;
+  fallbackPollTimer = setInterval(() => {
+    if (isQuitting || !settings.enabled) return;
+    try {
+      const pt = screen.getCursorScreenPoint();
+      if (pt && (pt.x !== lastX || pt.y !== lastY)) {
+        lastX = pt.x;
+        lastY = pt.y;
+        lastCursorDip = pt;
+        broadcastHookEvent({ type: 'move', x: pt.x, y: pt.y });
+      }
+    } catch (_) {}
+  }, 16);
+}
+
+function stopFallbackCursorPolling() {
+  if (fallbackPollTimer) {
+    clearInterval(fallbackPollTimer);
+    fallbackPollTimer = null;
+  }
+}
+
+function getNativeHookBinaryPath() {
+  const binName = IS_WIN ? 'win-hook.exe' : IS_MAC ? 'mac-hook' : IS_LINUX ? 'linux-hook' : null;
+  if (!binName) return null;
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'native', 'bin', binName)
+    : path.join(__dirname, '..', '..', 'native', 'bin', binName);
+}
+
 function startNativeHook() {
-  const exePath = app.isPackaged
-    ? path.join(process.resourcesPath, 'native', 'bin', 'win-hook.exe')
-    : path.join(__dirname, '..', '..', 'native', 'bin', 'win-hook.exe');
-  if (!fs.existsSync(exePath)) {
-    console.error('[MeowCursor] Native hook executable not found at:', exePath);
+  const exePath = getNativeHookBinaryPath();
+  if (!exePath || !fs.existsSync(exePath)) {
+    console.warn('[MeowCursor] Native hook binary not found, falling back to 60Hz cursor polling:', exePath);
+    startFallbackCursorPolling();
     return;
   }
+
+  // Ensure executable permission on POSIX systems
+  if (!IS_WIN) {
+    try {
+      fs.chmodSync(exePath, 0o755);
+    } catch (_) {}
+  }
+
+  receivedNativeMove = false;
+  permissionNeededKind = null;
 
   hookProc = spawn(exePath, [String(process.pid)], {
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -187,16 +253,27 @@ function startNativeHook() {
   });
 
   hookProc.stderr.on('data', (chunk) => {
-    console.error('[win-hook stderr]', chunk.toString('utf8'));
+    console.error('[native-hook stderr]', chunk.toString('utf8'));
   });
 
-  hookProc.on('exit', () => {
+  hookProc.on('error', (err) => {
+    console.error('[MeowCursor] Failed to launch native hook:', err);
     hookProc = null;
-    if (!isQuitting) {
-      setTimeout(() => {
-        if (!isQuitting && !hookProc) startNativeHook();
-      }, 1500);
+    startFallbackCursorPolling();
+  });
+
+  hookProc.on('exit', (code) => {
+    hookProc = null;
+    if (isQuitting) return;
+    // On Linux Wayland without X11/XInput2, helper exits with codes 2..4 — switch cleanly to fallback poller without respawn loop
+    if (IS_LINUX && code && code >= 2 && code <= 4) {
+      console.warn('[MeowCursor] X11 XInput2 unavailable (code ' + code + '), using 60Hz cursor polling fallback.');
+      startFallbackCursorPolling();
+      return;
     }
+    setTimeout(() => {
+      if (!isQuitting && !hookProc) startNativeHook();
+    }, 1500);
   });
 }
 
@@ -209,24 +286,38 @@ function handleHookLine(line) {
     syncSystemCursorVisibility();
     return;
   }
+  if (code === 'PERMISSION_NEEDED') {
+    permissionNeededKind = parts[1] || 'accessibility';
+    startFallbackCursorPolling();
+    syncSystemCursorVisibility();
+    updateTrayMenu();
+    if (settingsWindow && !settingsWindow.isDestroyed()) {
+      settingsWindow.webContents.send('system:permissionNeeded', permissionNeededKind);
+    }
+    return;
+  }
   if (code === 'M' && parts.length >= 3) {
-    const dip = convertPhysicalPoint(Number(parts[1]), Number(parts[2]));
+    if (!receivedNativeMove) {
+      receivedNativeMove = true;
+      stopFallbackCursorPolling();
+    }
+    const dip = convertHookPoint(Number(parts[1]), Number(parts[2]));
     lastCursorDip = dip;
     broadcastHookEvent({ type: 'move', x: dip.x, y: dip.y });
     return;
   }
   if (code === 'D' && parts.length >= 4) {
-    const dip = convertPhysicalPoint(Number(parts[2]), Number(parts[3]));
+    const dip = convertHookPoint(Number(parts[2]), Number(parts[3]));
     broadcastHookEvent({ type: 'down', button: Number(parts[1]), x: dip.x, y: dip.y });
     return;
   }
   if (code === 'U' && parts.length >= 4) {
-    const dip = convertPhysicalPoint(Number(parts[2]), Number(parts[3]));
+    const dip = convertHookPoint(Number(parts[2]), Number(parts[3]));
     broadcastHookEvent({ type: 'up', button: Number(parts[1]), x: dip.x, y: dip.y });
     return;
   }
   if (code === 'W' && parts.length >= 4) {
-    const dip = convertPhysicalPoint(Number(parts[2]), Number(parts[3]));
+    const dip = convertHookPoint(Number(parts[2]), Number(parts[3]));
     broadcastHookEvent({ type: 'wheel', delta: Number(parts[1]), x: dip.x, y: dip.y });
     return;
   }
@@ -240,6 +331,7 @@ function handleHookLine(line) {
 }
 
 function stopNativeHook() {
+  stopFallbackCursorPolling();
   if (!hookProc) return;
   try {
     sendHookCommand('CURSOR_RESTORE');
@@ -273,14 +365,17 @@ function createOverlayWindows() {
     const { x, y, width, height } = d.bounds;
     const isPrimary = d.id === primaryId;
 
-    const win = new BrowserWindow({
+    const winOpts = {
       x,
       y,
       width,
       height,
       transparent: true,
       frame: false,
-      resizable: false,
+      thickFrame: false,
+      // On Windows, resizable: false causes Chromium to clamp height to workArea (stopping right above the Taskbar!).
+      // Keeping resizable: true + thickFrame: false + click-through allows covering 100% of d.bounds including the Taskbar.
+      resizable: IS_WIN ? true : false,
       movable: false,
       minimizable: false,
       maximizable: false,
@@ -297,12 +392,34 @@ function createOverlayWindows() {
         nodeIntegration: false,
         backgroundThrottling: false
       }
-    });
+    };
+
+    if (IS_MAC) {
+      winOpts.hiddenInMissionControl = true;
+    } else if (IS_LINUX) {
+      winOpts.type = 'toolbar';
+    }
+
+    const win = new BrowserWindow(winOpts);
+    win._targetDisplayBounds = { x, y, width, height };
 
     win.setIgnoreMouseEvents(true, { forward: false });
-    win.setAlwaysOnTop(true, 'screen-saver');
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    win.setContentProtection(!settings.showInScreenshots);
+    if (IS_MAC) {
+      win.setAlwaysOnTop(true, 'screen-saver', 1);
+      win.setVisibleOnAllWorkspaces(true, {
+        visibleOnFullScreen: true,
+        skipTransformProcessType: true
+      });
+    } else {
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      if (IS_WIN) {
+        win.setBounds(win._targetDisplayBounds);
+      }
+    }
+    try {
+      win.setContentProtection(!settings.showInScreenshots);
+    } catch (_) {}
 
     const query = `?x=${x}&y=${y}&w=${width}&h=${height}&primary=${isPrimary ? '1' : '0'}`;
     win.loadFile(path.join(__dirname, '..', 'overlay', 'overlay.html'), {
@@ -311,8 +428,21 @@ function createOverlayWindows() {
 
     win.once('ready-to-show', () => {
       if (!win.isDestroyed()) {
+        if (IS_WIN) win.setBounds(win._targetDisplayBounds);
         win.showInactive();
-        win.setAlwaysOnTop(true, 'screen-saver');
+        if (IS_WIN) {
+          win.setBounds(win._targetDisplayBounds);
+          setTimeout(() => {
+            if (!win.isDestroyed()) {
+              win.setBounds(win._targetDisplayBounds);
+              win.setAlwaysOnTop(true, 'screen-saver');
+              win.moveTop();
+              syncOverlayHwndsToHook();
+            }
+          }, 180);
+        }
+        win.setAlwaysOnTop(true, 'screen-saver', IS_MAC ? 1 : 0);
+        if (typeof win.moveTop === 'function') win.moveTop();
         if (lastCursorDip) {
           win.webContents.send('hook:event', { type: 'move', x: lastCursorDip.x, y: lastCursorDip.y });
         }
@@ -332,26 +462,31 @@ function updateOverlayProtection() {
   const protect = !settings.showInScreenshots;
   for (const win of overlayWindows) {
     if (win && !win.isDestroyed()) {
-      win.setContentProtection(protect);
+      try {
+        win.setContentProtection(protect);
+      } catch (_) {}
     }
   }
 }
 
 // ==================== MAIN SETTINGS WINDOW ====================
 function createSettingsWindow() {
+  if (IS_MAC && app.dock) {
+    app.dock.show().catch(() => {});
+  }
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
     return;
   }
 
-  const iconImg = nativeImage.createFromBuffer(createCatIconPng(64, false));
+  const iconImg = buildWindowIcon();
 
   settingsWindow = new BrowserWindow({
-    width: 840,
-    height: 585,
-    minWidth: 780,
-    minHeight: 540,
+    width: 980,
+    height: 650,
+    minWidth: 920,
+    minHeight: 600,
     frame: false,
     transparent: true,
     resizable: false,
@@ -367,27 +502,69 @@ function createSettingsWindow() {
 
   settingsWindow.loadFile(path.join(__dirname, '..', 'settings', 'index.html'));
 
+  settingsWindow.webContents.once('did-finish-load', () => {
+    if (permissionNeededKind && settingsWindow && !settingsWindow.isDestroyed()) {
+      settingsWindow.webContents.send('system:permissionNeeded', permissionNeededKind);
+    }
+  });
+
   settingsWindow.on('close', (e) => {
     if (!isQuitting) {
       e.preventDefault();
       settingsWindow.hide();
+      if (IS_MAC && app.dock) {
+        app.dock.hide();
+      }
     }
   });
 }
 
 // ==================== TRAY & HOTKEY & AUTO-START ====================
+function buildWindowIcon() {
+  const p = path.join(__dirname, '..', 'assets', 'app-icon.png');
+  if (fs.existsSync(p)) {
+    const img = nativeImage.createFromPath(p);
+    if (!img.isEmpty()) return img;
+  }
+  return nativeImage.createFromBuffer(createCatIconPng(64, false));
+}
+
+function buildTrayIcon(paused) {
+  const fname = paused ? 'app-icon-paused.png' : 'app-icon.png';
+  const p = path.join(__dirname, '..', 'assets', fname);
+  if (fs.existsSync(p)) {
+    const raw = nativeImage.createFromPath(p);
+    if (!raw.isEmpty()) {
+      if (IS_MAC) {
+        const buf44 = raw.resize({ width: 44, height: 44, quality: 'best' }).toPNG();
+        return nativeImage.createFromBuffer(buf44, { width: 22, height: 22, scaleFactor: 2 });
+      }
+      return raw.resize({ width: 32, height: 32, quality: 'best' });
+    }
+  }
+  if (IS_MAC) {
+    const buf = createCatIconPng(44, paused);
+    return nativeImage.createFromBuffer(buf, { width: 22, height: 22, scaleFactor: 2 });
+  }
+  return nativeImage.createFromBuffer(createCatIconPng(32, paused));
+}
+
+function openMacAccessibilitySettings() {
+  if (!IS_MAC) return;
+  shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility').catch(() => {});
+}
+
 function updateTrayMenu() {
   if (!tray) return;
   const zh = settings.language !== 'en';
-  const iconBuf = createCatIconPng(32, !settings.enabled);
-  tray.setImage(nativeImage.createFromBuffer(iconBuf));
+  tray.setImage(buildTrayIcon(!settings.enabled));
   tray.setToolTip(
     zh
       ? `MeowCursor — ${settings.enabled ? '运行中' : '已暂停'} (${settings.hotkey})`
       : `MeowCursor — ${settings.enabled ? 'Active' : 'Paused'} (${settings.hotkey})`
   );
 
-  const menu = Menu.buildFromTemplate([
+  const template = [
     {
       label: zh ? '打开 MeowCursor 面板' : 'Open MeowCursor',
       click: () => createSettingsWindow()
@@ -401,26 +578,38 @@ function updateTrayMenu() {
     {
       label: zh ? '恢复系统原指针' : 'Restore System Cursor',
       click: () => sendHookCommand('CURSOR_FORCE_RESTORE')
-    },
+    }
+  ];
+
+  if (IS_MAC && permissionNeededKind) {
+    template.push({
+      label: zh ? '授予辅助功能权限（解锁点击/滚轮）' : 'Grant Accessibility Permission…',
+      click: () => openMacAccessibilitySettings()
+    });
+  }
+
+  template.push(
     { type: 'separator' },
     {
       label: zh ? '退出 MeowCursor' : 'Quit MeowCursor',
       click: () => quitCleanly()
     }
-  ]);
-  tray.setContextMenu(menu);
+  );
+
+  tray.setContextMenu(Menu.buildFromTemplate(template));
 }
 
 function createTray() {
-  const iconImg = nativeImage.createFromBuffer(createCatIconPng(32, !settings.enabled));
-  tray = new Tray(iconImg);
-  tray.on('click', () => {
-    if (settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.isVisible()) {
-      settingsWindow.focus();
-    } else {
-      createSettingsWindow();
-    }
-  });
+  tray = new Tray(buildTrayIcon(!settings.enabled));
+  if (!IS_MAC) {
+    tray.on('click', () => {
+      if (settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.isVisible()) {
+        settingsWindow.focus();
+      } else {
+        createSettingsWindow();
+      }
+    });
+  }
   updateTrayMenu();
 }
 
@@ -442,8 +631,44 @@ function registerAppHotkey() {
   }
 }
 
+function applyLinuxAutoLaunch(enabled) {
+  const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  const autoDir = path.join(configHome, 'autostart');
+  const desktopFile = path.join(autoDir, 'meowcursor.desktop');
+
+  if (!enabled) {
+    if (fs.existsSync(desktopFile)) fs.unlinkSync(desktopFile);
+    return;
+  }
+
+  fs.mkdirSync(autoDir, { recursive: true });
+  const execCmd = process.env.APPIMAGE
+    ? `"${process.env.APPIMAGE}"`
+    : app.isPackaged
+    ? `"${process.execPath}"`
+    : `"${process.execPath}" "${path.resolve(__dirname, '..', '..')}"`;
+
+  const content = [
+    '[Desktop Entry]',
+    'Type=Application',
+    'Version=1.0',
+    'Name=MeowCursor',
+    'Comment=3D Polymer-Clay Desktop Pet Cursor Companion',
+    `Exec=${execCmd}`,
+    'Terminal=false',
+    'Categories=Utility;',
+    'X-GNOME-Autostart-enabled=true'
+  ].join('\n') + '\n';
+
+  fs.writeFileSync(desktopFile, content, 'utf8');
+}
+
 function applyAutoLaunch() {
   try {
+    if (IS_LINUX) {
+      applyLinuxAutoLaunch(!!settings.startWithWindows);
+      return;
+    }
     if (app.isPackaged) {
       app.setLoginItemSettings({ openAtLogin: !!settings.startWithWindows });
     } else {
@@ -516,23 +741,41 @@ ipcMain.on('window:minimize', () => {
   if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.minimize();
 });
 ipcMain.on('window:hide', () => {
-  if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.hide();
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.hide();
+    if (IS_MAC && app.dock) app.dock.hide();
+  }
 });
 ipcMain.on('app:quit', () => quitCleanly());
 ipcMain.on('cursor:restore', () => sendHookCommand('CURSOR_FORCE_RESTORE'));
+ipcMain.on('system:openAccessibility', () => openMacAccessibilitySettings());
 
 // ==================== LIFECYCLE ====================
 app.on('second-instance', () => {
   createSettingsWindow();
 });
 
+app.on('activate', () => {
+  createSettingsWindow();
+});
+
 app.whenReady().then(() => {
   loadSettings();
-  createOverlayWindows();
-  createSettingsWindow();
-  createTray();
-  registerAppHotkey();
-  startNativeHook();
+
+  const initWindows = () => {
+    createOverlayWindows();
+    createSettingsWindow();
+    createTray();
+    registerAppHotkey();
+    startNativeHook();
+  };
+
+  // On Linux X11 compositors, waiting briefly after ready ensures RGBA transparency initializes cleanly
+  if (IS_LINUX) {
+    setTimeout(initWindows, 180);
+  } else {
+    initWindows();
+  }
 
   // Keep overlays in sync when displays are plugged/unplugged or scaled
   let displayDebounce = null;
@@ -546,15 +789,23 @@ app.whenReady().then(() => {
   screen.on('display-removed', rebuildOverlays);
   screen.on('display-metrics-changed', rebuildOverlays);
 
-  // Periodically assert screen-saver topmost Z-order (e.g. above Windows Taskbar)
+  // Periodically assert full monitor bounds (covering Taskbar) & screen-saver topmost Z-order
   topmostInterval = setInterval(() => {
     if (!settings.enabled || isQuitting) return;
     for (const win of overlayWindows) {
       if (win && !win.isDestroyed()) {
-        win.setAlwaysOnTop(true, 'screen-saver');
+        if (IS_WIN && win._targetDisplayBounds) {
+          const b = win.getBounds();
+          const t = win._targetDisplayBounds;
+          if (b.x !== t.x || b.y !== t.y || b.width !== t.width || b.height !== t.height) {
+            win.setBounds(t);
+          }
+        }
+        win.setAlwaysOnTop(true, 'screen-saver', IS_MAC ? 1 : 0);
+        if (typeof win.moveTop === 'function') win.moveTop();
       }
     }
-  }, 2500);
+  }, 1500);
 });
 
 app.on('before-quit', () => {
@@ -563,7 +814,7 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', (e) => {
-  // Keep running in system tray unless explicitly quitting
+  // Keep running in system tray / menu bar unless explicitly quitting
   if (!isQuitting) {
     e.preventDefault();
   }

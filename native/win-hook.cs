@@ -46,12 +46,13 @@ namespace MeowCursorHook
 
         // Z-order / Extended style constants to stay above Taskbar & context menus without stealing focus
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_SHOWWINDOW = 0x0040;
         private const uint SWP_NOOWNERZORDER = 0x0200;
-        private const uint SWP_NOSENDCHANGING = 0x0400;
+        private const uint SWP_ASYNCWINDOWPOS = 0x4000;
         private const uint GW_HWNDPREV = 3;
 
         private const int GWL_EXSTYLE = -20;
@@ -153,6 +154,22 @@ namespace MeowCursorHook
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -253,6 +270,10 @@ namespace MeowCursorHook
         private static readonly HashSet<long> _overlayHwndSet = new HashSet<long>();
         private static long _lastLiftTicks = 0;
         private static readonly long _minLiftIntervalTicks = (Stopwatch.Frequency * 20) / 1000; // max 50Hz
+        private static volatile IntPtr _shellTrayHwnd = IntPtr.Zero;
+        private static RECT _shellTrayRect;
+        private static long _lastTrayCheckTicks = 0;
+        private static readonly long _trayCheckIntervalTicks = Stopwatch.Frequency * 2; // refresh every 2s
 
         private static IntPtr _blankCursorTemplate = IntPtr.Zero;
         private static IntPtr _hIBeam = IntPtr.Zero;
@@ -365,9 +386,53 @@ namespace MeowCursorHook
             return false;
         }
 
+        private static void RefreshShellTrayCache()
+        {
+            long now = _sw.ElapsedTicks;
+            if (_shellTrayHwnd != IntPtr.Zero && IsWindow(_shellTrayHwnd) && (now - _lastTrayCheckTicks < _trayCheckIntervalTicks))
+            {
+                return;
+            }
+            _lastTrayCheckTicks = now;
+            IntPtr tray = FindWindow("Shell_TrayWnd", null);
+            _shellTrayHwnd = tray;
+            if (tray != IntPtr.Zero)
+            {
+                RECT r;
+                if (GetWindowRect(tray, out r))
+                {
+                    _shellTrayRect = r;
+                }
+            }
+        }
+
+        private static bool IsNearTaskbar(int x, int y)
+        {
+            if (_shellTrayHwnd == IntPtr.Zero) return false;
+            RECT r = _shellTrayRect;
+            if (r.Right <= r.Left || r.Bottom <= r.Top) return false;
+            const int pad = 96;
+            return x >= r.Left - pad && x <= r.Right + pad && y >= r.Top - pad && y <= r.Bottom + pad;
+        }
+
+        private static bool IsWindowAboveOverlay(IntPtr overlayHwnd, IntPtr targetHwnd)
+        {
+            if (overlayHwnd == IntPtr.Zero || targetHwnd == IntPtr.Zero) return false;
+            IntPtr prev = GetWindow(overlayHwnd, GW_HWNDPREV);
+            int guard = 0;
+            while (prev != IntPtr.Zero && guard < 40)
+            {
+                guard++;
+                if (prev == targetHwnd) return true;
+                prev = GetWindow(prev, GW_HWNDPREV);
+            }
+            return false;
+        }
+
         private static void LiftOverlaysIfNeeded(bool force)
         {
             if (!_overlaysActive) return;
+            RefreshShellTrayCache();
             IntPtr[] hwnds;
             lock (_overlayLock)
             {
@@ -378,21 +443,21 @@ namespace MeowCursorHook
             long now = _sw.ElapsedTicks;
             if (!force && (now - _lastLiftTicks < _minLiftIntervalTicks)) return;
 
+            uint flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
             bool liftedAny = false;
             for (int i = 0; i < hwnds.Length; i++)
             {
                 IntPtr h = hwnds[i];
                 if (h == IntPtr.Zero || !IsWindow(h)) continue;
-                if (force || NeedsTopmostLift(h))
+                bool belowTray = _shellTrayHwnd != IntPtr.Zero && IsWindowAboveOverlay(h, _shellTrayHwnd);
+                if (force || belowTray || NeedsTopmostLift(h))
                 {
-                    SetWindowPos(
-                        h,
-                        HWND_TOPMOST,
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);
+                    if (belowTray)
+                    {
+                        // Re-promote topmost band cleanly above Shell_TrayWnd when taskbar just grabbed top Z-order
+                        SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+                    }
+                    SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, flags);
                     liftedAny = true;
                 }
             }
@@ -515,6 +580,10 @@ namespace MeowCursorHook
                         {
                             _lastMoveTicks = now;
                             Enqueue("M " + info.pt.x + " " + info.pt.y);
+                            if (IsNearTaskbar(info.pt.x, info.pt.y))
+                            {
+                                RequestImmediateLift();
+                            }
                         }
                         break;
                     case WM_LBUTTONDOWN:

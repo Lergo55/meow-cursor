@@ -1,4 +1,4 @@
-// Per-pet signature cursor interactions (v2.1): each of the 16 animals plays
+// Per-pet signature cursor interactions (v2.3): each of the 22 animals plays
 // with the mouse cursor in its own way. Definitions only — the state machine
 // decides WHEN (trigger/cooldown), the renderer decides HOW it looks
 // (motion transform + effect), reusing existing pose sprites.
@@ -124,6 +124,48 @@ const SPECIAL_INTERACTIONS = [
     descZh: '闲置时慢悠悠蹭光标，像泡在温泉里一样放松',
     descEn: 'Slowly nuzzles the cursor like soaking in a hot spring',
     duration: 1.6, cooldownMs: 10000, pose: 'rest', motion: 'soak', effect: 'ripples', approach: 'close'
+  },
+  {
+    petId: 'hedgehog', kind: 'curlRoll', trigger: 'fastPass',
+    labelZh: '蜷刺球滚', labelEn: 'Curl & roll',
+    descZh: '光标快速划过时蜷成刺球，骨碌碌滚开',
+    descEn: 'Curls into a spiky ball and rolls away from a fast cursor',
+    duration: 1.0, cooldownMs: 6000, pose: 'scroll', motion: 'roll', effect: 'motionStars', approach: 'retreat'
+  },
+  {
+    petId: 'panda', kind: 'bambooHug', trigger: 'idleProactive',
+    labelZh: '抱竹笋打滚', labelEn: 'Bamboo roll',
+    descZh: '闲置时抱着竹笋往光标方向打个滚',
+    descEn: 'Hugs its bamboo shoot and rolls toward the cursor while idle',
+    duration: 1.4, cooldownMs: 9500, pose: 'scroll', motion: 'roll', effect: 'bambooLeaves', approach: 'close'
+  },
+  {
+    petId: 'tiger', kind: 'tigerPounce', trigger: 'stillNear',
+    labelZh: '虎扑光标', labelEn: 'Tiger pounce',
+    descZh: '光标静止靠近时压低身子，奶凶地虎扑上去',
+    descEn: 'Crouches low and tiger-pounces on a resting cursor',
+    duration: 0.95, cooldownMs: 7000, pose: 'click', motion: 'pounce', effect: 'pawStars', approach: 'close'
+  },
+  {
+    petId: 'penguin', kind: 'bellySlide', trigger: 'fastPass',
+    labelZh: '肚皮滑行', labelEn: 'Belly slide',
+    descZh: '光标快速划过时扑倒肚皮滑行追上去',
+    descEn: 'Flops onto its belly and slides after a fast cursor',
+    duration: 1.05, cooldownMs: 6000, pose: 'drag', motion: 'chase', effect: 'snowPuffs', approach: 'close'
+  },
+  {
+    petId: 'frog', kind: 'tongueSnap', trigger: 'stillNear',
+    labelZh: '舌头粘光标', labelEn: 'Tongue snap',
+    descZh: '光标停下时舌头弹射粘住它，往回拽',
+    descEn: 'Shoots its tongue at a resting cursor and tugs it back',
+    duration: 0.9, cooldownMs: 6500, pose: 'click', motion: 'webPull', effect: 'droplets', approach: 'hold'
+  },
+  {
+    petId: 'owl', kind: 'headTilt', trigger: 'idleProactive',
+    labelZh: '歪头盯光标', labelEn: 'Head tilt stare',
+    descZh: '闲置时歪着头大眼睛盯住光标，凑近看',
+    descEn: 'Tilts its head and stares at the cursor while idle',
+    duration: 1.35, cooldownMs: 9000, pose: 'idle', motion: 'nuzzle', effect: 'musicNotes', approach: 'close'
   }
 ];
 

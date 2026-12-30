@@ -1,4 +1,4 @@
-// Catalog of 16 built-in sticker animals across 5 categories, with tailored color presets & voice types.
+// Catalog of 22 built-in sticker animals across 5 categories, with tailored color presets & voice types.
 
 const PET_CATEGORIES = [
   { id: 'cats', labelEn: 'Cats', labelZh: '猫咪' },
@@ -174,7 +174,7 @@ const BUILTIN_PETS = [
     ]
   },
 
-  // ================= SMALL PETS (3) =================
+  // ================= SMALL PETS (4) =================
   {
     id: 'hamster',
     category: 'small',
@@ -228,8 +228,25 @@ const BUILTIN_PETS = [
       { id: 'white', labelEn: 'Call duck', labelZh: '柯尔鸭', primary: '#f9f8f3', secondary: '#f28b36', eyeRing: '#24201a' }
     ]
   },
+  {
+    id: 'hedgehog',
+    category: 'small',
+    archetype: 'hamster',
+    pattern: 'hedgehog',
+    voice: 'squeak',
+    pointerTheme: 'apple',
+    nameEn: 'Hedgehog',
+    nameZh: '小刺猬',
+    defaultPrimary: '#8a5a33',
+    defaultSecondary: '#f3e2c7',
+    defaultEyeRing: '#2e1d14',
+    presets: [
+      { id: 'classic', labelEn: 'Classic', labelZh: '经典棕刺', primary: '#8a5a33', secondary: '#f3e2c7', eyeRing: '#2e1d14' },
+      { id: 'cream', labelEn: 'Cream', labelZh: '奶油刺', primary: '#c9a06b', secondary: '#fdf3e0', eyeRing: '#3a2718' }
+    ]
+  },
 
-  // ================= WILD (4) =================
+  // ================= WILD (9) =================
   {
     id: 'red_panda',
     category: 'wild',
@@ -298,6 +315,91 @@ const BUILTIN_PETS = [
     presets: [
       { id: 'classic', labelEn: 'Yuzu', labelZh: '顶橘子', primary: '#b67d4c', secondary: '#6d472b', eyeRing: '#f48c20' },
       { id: 'latte', labelEn: 'Latte', labelZh: '拿铁棕', primary: '#ba916e', secondary: '#7a583d', eyeRing: '#68b849' }
+    ]
+  },
+  {
+    id: 'panda',
+    category: 'wild',
+    archetype: 'red_panda',
+    pattern: 'panda',
+    voice: 'squeak',
+    pointerTheme: 'bamboo_shoot',
+    nameEn: 'Giant panda',
+    nameZh: '大熊猫',
+    defaultPrimary: '#f7f4ec',
+    defaultSecondary: '#2b2b30',
+    defaultEyeRing: '#2b2b30',
+    presets: [
+      { id: 'classic', labelEn: 'Classic', labelZh: '经典黑白', primary: '#f7f4ec', secondary: '#2b2b30', eyeRing: '#2b2b30' },
+      { id: 'brown', labelEn: 'Brown', labelZh: '棕色熊猫', primary: '#f3e9dc', secondary: '#7a4b2a', eyeRing: '#4a2c18' }
+    ]
+  },
+  {
+    id: 'tiger',
+    category: 'wild',
+    archetype: 'cat',
+    pattern: 'tiger',
+    voice: 'cat',
+    pointerTheme: 'meat',
+    nameEn: 'Tiger cub',
+    nameZh: '小老虎',
+    defaultPrimary: '#f08a2e',
+    defaultSecondary: '#fdf6ea',
+    defaultEyeRing: '#2d1c10',
+    presets: [
+      { id: 'orange', labelEn: 'Orange', labelZh: '经典虎纹', primary: '#f08a2e', secondary: '#fdf6ea', eyeRing: '#2d1c10' },
+      { id: 'white', labelEn: 'White tiger', labelZh: '白虎', primary: '#f4f1ea', secondary: '#3a3a42', eyeRing: '#5aa7e8' }
+    ]
+  },
+  {
+    id: 'penguin',
+    category: 'wild',
+    archetype: 'duck',
+    pattern: 'penguin',
+    voice: 'duck',
+    pointerTheme: 'snowball',
+    nameEn: 'Penguin',
+    nameZh: '小企鹅',
+    defaultPrimary: '#33415e',
+    defaultSecondary: '#ffffff',
+    defaultEyeRing: '#f28b36',
+    presets: [
+      { id: 'classic', labelEn: 'Classic', labelZh: '经典企鹅', primary: '#33415e', secondary: '#ffffff', eyeRing: '#f28b36' },
+      { id: 'grey', labelEn: 'Grey chick', labelZh: '灰毛雏鹅', primary: '#9aa3b2', secondary: '#f4f6fa', eyeRing: '#f2a03d' }
+    ]
+  },
+  {
+    id: 'frog',
+    category: 'wild',
+    archetype: 'crab',
+    pattern: 'frog',
+    voice: 'squeak',
+    pointerTheme: 'lotus_leaf',
+    nameEn: 'Frog',
+    nameZh: '小青蛙',
+    defaultPrimary: '#58b368',
+    defaultSecondary: '#fdf6d8',
+    defaultEyeRing: '#2e4a22',
+    presets: [
+      { id: 'green', labelEn: 'Green', labelZh: '经典绿蛙', primary: '#58b368', secondary: '#fdf6d8', eyeRing: '#2e4a22' },
+      { id: 'mint', labelEn: 'Mint', labelZh: '薄荷蛙', primary: '#8fd6b4', secondary: '#ffffff', eyeRing: '#2c5a44' }
+    ]
+  },
+  {
+    id: 'owl',
+    category: 'wild',
+    archetype: 'duck',
+    pattern: 'owl',
+    voice: 'squeak',
+    pointerTheme: 'star',
+    nameEn: 'Owl',
+    nameZh: '猫头鹰',
+    defaultPrimary: '#9a6a3f',
+    defaultSecondary: '#f3e2c7',
+    defaultEyeRing: '#f2b838',
+    presets: [
+      { id: 'brown', labelEn: 'Brown', labelZh: '经典棕鸮', primary: '#9a6a3f', secondary: '#f3e2c7', eyeRing: '#f2b838' },
+      { id: 'snowy', labelEn: 'Snowy', labelZh: '雪鸮', primary: '#f2efe8', secondary: '#8a8f9a', eyeRing: '#f2a03d' }
     ]
   }
 ];

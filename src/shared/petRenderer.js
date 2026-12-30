@@ -3465,8 +3465,27 @@
     'shorthair', 'tabby', 'calico', 'siamese',
     'corgi', 'shiba', 'dalmatian', 'jumping_spider',
     'tarantula', 'hamster', 'bunny', 'duck',
-    'red_panda', 'fox', 'crab', 'capybara'
+    'red_panda', 'fox', 'crab', 'capybara',
+    'hedgehog', 'panda', 'tiger', 'penguin',
+    'frog', 'owl'
   ]);
+  const BUILTIN_PRESET_VARIANTS = new Set([
+    'shorthair/tuxedo', 'shorthair/grey', 'shorthair/white',
+    'tabby/silver', 'tabby/peach',
+    'calico/dilute', 'siamese/lilac',
+    'corgi/tricolor', 'shiba/blacktan', 'shiba/cream', 'dalmatian/liver',
+    'jumping_spider/peach', 'jumping_spider/berry',
+    'tarantula/redknee', 'tarantula/cobalt',
+    'hamster/pudding', 'hamster/cinnamon',
+    'bunny/cocoa', 'bunny/lavender', 'duck/white', 'hedgehog/cream',
+    'red_panda/autumn', 'fox/arctic', 'fox/fennec',
+    'crab/blue', 'crab/gold', 'capybara/latte',
+    'panda/brown', 'tiger/white', 'penguin/grey', 'frog/mint', 'owl/snowy'
+  ]);
+  const VARIANT_MODES = [
+    'idle', 'move', 'click', 'drag', 'scroll', 'shake', 'rest',
+    'walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'walk6', 'walk7', 'walk8'
+  ];
   let spriteNotifyScheduled = false;
 
   // Reusable scratch canvases for one-time sprite sticker baking (never allocated per frame!)
@@ -3504,12 +3523,32 @@
     return () => spriteLoadedListeners.delete(fn);
   }
 
-  function getClaySprite(petId, mode) {
+  function resolveVariantPresetId(pet, style) {
+    if (!pet || !pet.id) return null;
+    const explicit = style && style.presetId;
+    if (explicit && BUILTIN_PRESET_VARIANTS.has(pet.id + '/' + explicit)) {
+      return explicit;
+    }
+    if (style && style.primaryColor && Array.isArray(pet.presets)) {
+      const target = String(style.primaryColor).toLowerCase();
+      for (let i = 1; i < pet.presets.length; i++) {
+        const p = pet.presets[i];
+        if (p && p.primary && p.primary.toLowerCase() === target && BUILTIN_PRESET_VARIANTS.has(pet.id + '/' + p.id)) {
+          return p.id;
+        }
+      }
+    }
+    return null;
+  }
+
+  function getClaySprite(petId, mode, presetId) {
     if (!petId || !BUILTIN_SPRITE_IDS.has(petId)) {
       return { img: null, loaded: false, failed: true };
     }
     const m = SPRITE_MODES.includes(mode) ? mode : 'idle';
-    const key = petId + '/' + m;
+    // Always use isolated root prop.png for cursor charms; use variant .webp for all 15 pet pose/walk frames
+    const useVariant = m !== 'prop' && presetId && BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId);
+    const key = useVariant ? `${petId}/${presetId}/${m}` : `${petId}/${m}`;
     let entry = spriteCache.get(key);
     if (!entry) {
       entry = { img: null, loaded: false, failed: false };
@@ -3522,7 +3561,9 @@
         img.onerror = () => {
           entry.failed = true;
         };
-        img.src = `${spriteBaseUrl}/${petId}/${m}.png`;
+        img.src = useVariant
+          ? `${spriteBaseUrl}/${petId}/${presetId}/${m}.webp`
+          : `${spriteBaseUrl}/${petId}/${m}.png`;
         entry.img = img;
       } else {
         entry.failed = true;
@@ -3532,18 +3573,19 @@
     return entry;
   }
 
-  // Pre-bake crisp white die-cut outline + soft studio drop shadow ONCE per (sprite, outlineWidth) -> 40x faster rendering!
-  function getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth) {
-    const entry = getClaySprite(petId, spriteMode);
+  // Pre-bake crisp white die-cut outline + soft studio drop shadow ONCE per (sprite, presetId, outlineWidth) -> 40x faster rendering!
+  function getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth, presetId) {
+    const useVariant = spriteMode !== 'prop' && presetId && BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId);
+    const entry = getClaySprite(petId, spriteMode, useVariant ? presetId : null);
     if (!entry.loaded || !entry.img) return null;
 
     const ow = outlineEnabled ? Math.round(Math.max(0, outlineWidth) * 2) / 2 : 0;
-    const cacheKey = `${petId}/${spriteMode}|${ow}`;
+    const cacheKey = useVariant ? `${petId}/${presetId}/${spriteMode}|${ow}` : `${petId}/${spriteMode}|${ow}`;
     const cached = bakedStickerCache.get(cacheKey);
     if (cached) return cached;
 
-    // Cap cache size cleanly so memory stays tiny even if user scrubs outline slider
-    if (bakedStickerCache.size > 420) {
+    // Cap cache size cleanly so memory stays tiny even across 54 color variants
+    if (bakedStickerCache.size > 680) {
       const firstKey = bakedStickerCache.keys().next().value;
       if (firstKey) bakedStickerCache.delete(firstKey);
     }
@@ -3665,14 +3707,21 @@
     return out;
   }
 
+  function preloadPresetSprites(petId, presetId) {
+    if (!petId || !presetId || !BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId)) return;
+    for (let j = 0; j < VARIANT_MODES.length; j++) {
+      getClaySprite(petId, VARIANT_MODES[j], presetId);
+    }
+  }
+
   function preloadAllSprites() {
     const pets = (globalScope.MeowPets && globalScope.MeowPets.BUILTIN_PETS) || [];
     for (let i = 0; i < pets.length; i++) {
       const id = pets[i].id;
       if (!id) continue;
-      // Preload idle + all 6 action poses + all 8 running frames
+      // Preload default idle + 6 action poses + 8 running frames + prop.png
       for (let j = 0; j < SPRITE_MODES.length; j++) {
-        getClaySprite(id, SPRITE_MODES[j]);
+        getClaySprite(id, SPRITE_MODES[j], null);
       }
     }
   }
@@ -3947,8 +3996,8 @@
   }
 
   // Ultra-fast 1-drawImage() baked clay sticker renderer: 100% solid (ZERO double-eye ghosting!),
-  // locked 60-144fps continuous physics + centroid-stabilized 8-frame claymation gait!
-  function drawBakedClayMode(ctx, petId, mode, state, outlineEnabled, outlineWidth) {
+  // locked 60-144fps continuous physics + centroid-stabilized 8-frame claymation gait + 54 color variants!
+  function drawBakedClayMode(ctx, petId, mode, state, outlineEnabled, outlineWidth, presetId) {
     ctx.save();
     const anchor = applyClayPoseTransform(ctx, state, mode);
 
@@ -3956,14 +4005,18 @@
       const wf = (((state.walkPhase || 0) / (Math.PI / 4)) % 8 + 8) % 8;
       const idxA = Math.floor(wf);
 
-      const bakedA = getBakedClaySticker(petId, 'walk' + (idxA + 1), outlineEnabled, outlineWidth);
+      const bakedA =
+        getBakedClaySticker(petId, 'walk' + (idxA + 1), outlineEnabled, outlineWidth, presetId) ||
+        (presetId ? getBakedClaySticker(petId, 'walk' + (idxA + 1), outlineEnabled, outlineWidth, null) : null);
       if (bakedA) {
         blitBakedClayFrame(ctx, bakedA, anchor, 1);
         ctx.restore();
         return true;
       }
-      for (let k = 1; k <= 8; k++) getClaySprite(petId, 'walk' + k);
-      const mvBaked = getBakedClaySticker(petId, 'move', outlineEnabled, outlineWidth);
+      for (let k = 1; k <= 8; k++) getClaySprite(petId, 'walk' + k, presetId);
+      const mvBaked =
+        getBakedClaySticker(petId, 'move', outlineEnabled, outlineWidth, presetId) ||
+        (presetId ? getBakedClaySticker(petId, 'move', outlineEnabled, outlineWidth, null) : null);
       if (mvBaked) {
         blitBakedClayFrame(ctx, mvBaked, anchor, 1);
         ctx.restore();
@@ -3973,8 +4026,10 @@
 
     const spriteMode = mode === 'volume' ? 'click' : mode === 'special' ? state.specialPose || 'click' : mode;
     const baked =
-      getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth) ||
-      getBakedClaySticker(petId, 'idle', outlineEnabled, outlineWidth);
+      getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth, presetId) ||
+      getBakedClaySticker(petId, 'idle', outlineEnabled, outlineWidth, presetId) ||
+      (presetId ? getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth, null) : null) ||
+      (presetId ? getBakedClaySticker(petId, 'idle', outlineEnabled, outlineWidth, null) : null);
     if (!baked) {
       ctx.restore();
       return false;
@@ -3990,11 +4045,16 @@
     const outlineEnabled = style.outlineEnabled !== false;
     const outlineWidth = Math.max(0, style.outlineWidth == null ? 3.5 : style.outlineWidth);
     const mode = state.mode || 'idle';
+    const presetId = resolveVariantPresetId(pet, style);
 
-    // Confirm at least the target or idle sprite is decoded before taking the fast path
+    // Kick off variant decode & verify target or fallback default sprite is ready before taking fast path
     const checkMode =
       mode === 'move' ? 'walk1' : mode === 'volume' ? 'click' : mode === 'special' ? state.specialPose || 'click' : mode;
-    if (!getClaySprite(pet.id, checkMode).loaded && !getClaySprite(pet.id, 'idle').loaded) {
+    const primaryReady =
+      getClaySprite(pet.id, checkMode, presetId).loaded || getClaySprite(pet.id, 'idle', presetId).loaded;
+    const fallbackReady =
+      presetId && (getClaySprite(pet.id, checkMode, null).loaded || getClaySprite(pet.id, 'idle', null).loaded);
+    if (!primaryReady && !fallbackReady) {
       return false;
     }
 
@@ -4035,7 +4095,7 @@
     const spinStretchY = 1 + (1 - absVf) * 0.08;
     ctx.scale(signF * spinW * scale, spinStretchY * scale);
 
-    drawBakedClayMode(ctx, pet.id, mode, state, outlineEnabled, outlineWidth);
+    drawBakedClayMode(ctx, pet.id, mode, state, outlineEnabled, outlineWidth, presetId);
 
     ctx.restore();
     drawFloatingEffects(ctx, state, scale);
@@ -4093,8 +4153,8 @@
 
   // ==================== 3D STUDIO STICKER / FIGURINE COMPOSITOR ====================
   function renderPetSticker(ctx, x, y, pet, style, state, buffer) {
-    // 40x FAST-PATH for pre-baked 3D Claymation Sprites (zero per-frame 36-tap outline loop or shadowBlur!)
-    if (style.artStyle !== 'vector' && !pet.customImage && pet.id) {
+    // 40x FAST-PATH for pre-baked 3D Claymation Sprites (all 22 pets × 54 official 3D clay color presets!)
+    if (!pet.customImage && pet.id && BUILTIN_SPRITE_IDS.has(pet.id)) {
       if (renderBakedClayStickerFast(ctx, x, y, pet, style, state)) return;
     }
 
@@ -4811,13 +4871,18 @@
           ctx.translate(0, -14);
           ctx.rotate(swing);
           ctx.translate(0, 14);
-        } else if (theme === 'yarn') {
-          // Rolling pink wool yarn ball
+        } else if (theme === 'yarn' || theme === 'snowball') {
+          // Rolling pink wool yarn ball or frosty snowball
           ctx.rotate(wp * 0.45 + spin);
-        } else if (theme === 'swim_ring') {
-          // Buoyant water bobbing float
+        } else if (theme === 'swim_ring' || theme === 'lotus_leaf') {
+          // Buoyant water bobbing float / lotus pad
           ctx.translate(0, Math.sin(t * 3.6) * 1.4);
           ctx.rotate(Math.sin(t * 2.8) * 0.08 + Math.sin(t * 22) * 0.24 * wig);
+        } else if (theme === 'star') {
+          // Twinkling night star charm
+          const pulse = 1 + Math.sin(t * 4.5) * 0.05 + Math.sin(t * 24) * 0.14 * wig;
+          ctx.scale(pulse, pulse);
+          ctx.rotate(Math.sin(t * 2.6) * 0.11 + Math.sin(t * 20) * 0.26 * wig);
         } else if (theme === 'maple_leaf') {
           // Breezy autumn leaf flutter
           ctx.translate(Math.sin(t * 2.8) * 1.2, Math.cos(t * 3.2) * 1.0);
@@ -5155,16 +5220,16 @@
         ctx.arc(cursorX, cursorY, 14 * pSize + p * 7, Math.PI - 0.5, Math.PI + 0.5);
         ctx.stroke();
         ctx.restore();
-      } else if (theme === 'gold_coin' || theme === 'sapphire' || theme === 'magnifier') {
-        // Faceted treasure / gemstone / detective lens glints!
+      } else if (theme === 'gold_coin' || theme === 'sapphire' || theme === 'magnifier' || theme === 'star') {
+        // Faceted treasure / gemstone / detective lens / night star glints!
         ctx.save();
         ctx.globalAlpha = fade;
         const primarySpark = theme === 'sapphire' ? '#4a8cf5' : theme === 'magnifier' ? '#7fd0f7' : '#f5c23b';
         drawStar4(ctx, cursorX - 12 * pSize - p * 5, cursorY - 12 * pSize - lift * 0.7, 5.6 * pSize, primarySpark, '#ffffff');
         drawStar4(ctx, cursorX + 12 * pSize + p * 5, cursorY - 7 * pSize - lift * 0.5, 4.2 * pSize, '#ffffff', primarySpark);
         ctx.restore();
-      } else if (theme === 'droplet' || theme === 'shell' || theme === 'swim_ring' || theme === 'pearl') {
-        // Water splash droplets / pearly ocean bubbles!
+      } else if (theme === 'droplet' || theme === 'shell' || theme === 'swim_ring' || theme === 'pearl' || theme === 'lotus_leaf') {
+        // Water splash droplets / pearly ocean bubbles / lily-pad pond drops!
         ctx.save();
         ctx.globalAlpha = fade;
         const isPearl = theme === 'shell' || theme === 'pearl';
@@ -5181,6 +5246,24 @@
           ctx.stroke();
           ctx.fill();
         });
+        ctx.restore();
+      } else if (theme === 'snowball') {
+        // Crisp frosty snow puffs & ice glints!
+        ctx.save();
+        ctx.globalAlpha = fade;
+        [-2.5, -1.65, -0.75].forEach((a, idx) => {
+          const r = (10 + p * 20) * pSize;
+          const sx = cursorX + Math.cos(a) * r;
+          const sy = cursorY + Math.sin(a) * r + p * p * 8;
+          ctx.beginPath();
+          ctx.arc(sx, sy, (3.6 - idx * 0.3) * pSize * (1 - p * 0.25), 0, Math.PI * 2);
+          ctx.fillStyle = idx === 1 ? '#d8f0ff' : '#ffffff';
+          ctx.strokeStyle = '#9fd3f2';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.fill();
+        });
+        drawStar4(ctx, cursorX + 10 * pSize + p * 5, cursorY - 12 * pSize - lift * 0.5, 4.4 * pSize, '#aee3ff', '#ffffff');
         ctx.restore();
       } else if (theme === 'onsen_towel') {
         // Cozy rising hot-spring steam wisps!
@@ -5244,9 +5327,9 @@
         const crumbCol =
           theme === 'carrot' || theme === 'yuzu' || theme === 'fish_treat' || theme === 'heart_bread'
             ? '#ef963b'
-            : theme === 'bamboo'
+            : theme === 'bamboo' || theme === 'bamboo_shoot'
             ? '#52b85b'
-            : theme === 'red_scarf'
+            : theme === 'red_scarf' || theme === 'apple' || theme === 'meat'
             ? '#df4a3a'
             : '#f3d078';
         [-1, 0, 1].forEach((dir) => {
@@ -5274,6 +5357,8 @@
     renderPropInteraction,
     setSpriteBaseUrl,
     preloadAllSprites,
+    preloadPresetSprites,
+    resolveVariantPresetId,
     onSpriteLoaded,
     colorLuminance,
     shiftColor
