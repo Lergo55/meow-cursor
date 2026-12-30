@@ -24,7 +24,7 @@
       this.lastFlipMs = 0;
       this.turnBounce = 0;
 
-      this.mode = 'idle'; // idle | move | click | drag | scroll | shake | rest | volume
+      this.mode = 'idle'; // idle | move | click | drag | scroll | shake | rest | volume | special
       this.prevMode = 'idle';
       this.poseBlend = 1; // 0..1 smooth transition crossfade between prevMode and mode
       this.posePop = 0;   // Elastic claymation squash/overshoot impulse on pose change
@@ -99,8 +99,23 @@
         scroll: true,
         shake: true,
         rest: true,
-        volume: true
+        volume: true,
+        play: true,
+        special: true
       };
+
+      // Signature per-pet cursor interaction (shared/interactions.js)
+      this.petId = opts.petId || 'shorthair';
+      this.petArchetype = opts.petArchetype || 'cat';
+      this.specialActions = {};
+      this.specialTimer = 0;
+      this.specialDuration = 1;
+      this.specialDef = null;
+      this.specialSource = null;
+      this.specialCooldownUntilMs = 0;
+      this.nextSpecialIdleMs = performance.now() + 2600;
+      this.cursorSpeed = 0; // smoothed px/s, for fastPass / stillNear triggers
+      this.lastCursorMs = performance.now();
 
       this.restDelayMs = opts.restDelayMs || 5200;
       this.stopRadius = opts.stopRadius || 36;
@@ -110,7 +125,71 @@
     setActions(actions) {
       if (actions) {
         this.actions = Object.assign({}, this.actions, actions);
+        if (this.actions.special === false) this.specialTimer = 0;
       }
+    }
+
+    setPetId(petId, archetype) {
+      if (petId && petId !== this.petId) {
+        this.petId = petId;
+        this.specialTimer = 0;
+        this.specialDef = null;
+        this.specialCooldownUntilMs = 0;
+        this.nextSpecialIdleMs = performance.now() + 1800;
+      }
+      if (archetype) this.petArchetype = archetype;
+    }
+
+    setSpecialActions(specialActions) {
+      if (specialActions) {
+        this.specialActions = Object.assign({}, this.specialActions, specialActions);
+        if (!this.isSpecialEnabled()) this.specialTimer = 0;
+      }
+    }
+
+    getSpecialDef() {
+      const lib = globalScope.MeowInteractions;
+      return lib ? lib.getSpecialInteraction(this.petId, this.petArchetype) : null;
+    }
+
+    isSpecialEnabled() {
+      return this.actions.special !== false && this.specialActions[this.petId] !== false;
+    }
+
+    // Fire the current pet's signature interaction. Returns true if it started.
+    triggerSpecial(source, nowMs) {
+      const t = nowMs || performance.now();
+      if (!this.isSpecialEnabled()) return false;
+      if (this.specialTimer > 0 || t < this.specialCooldownUntilMs) return false;
+      if (this.shakeTimer > 0 || this.isDragging) return false;
+      const def = this.getSpecialDef();
+      if (!def) return false;
+      this.specialDef = def;
+      this.specialSource = source || def.trigger;
+      this.specialDuration = def.duration || 1;
+      this.specialTimer = this.specialDuration;
+      this.specialCooldownUntilMs = t + (def.cooldownMs || 7000);
+      this.nextSpecialIdleMs = t + (def.cooldownMs || 7000);
+      // Face the cursor and make the themed prop react along
+      const toX = this.cursorX - this.petX;
+      if (Math.abs(toX) > 4) {
+        const nf = toX < 0 ? 1 : -1;
+        if (nf !== this.facing) {
+          this.facing = nf;
+          this.turnBounce = 1.0;
+        }
+      }
+      this.propInteractTimer = this.propInteractDuration;
+      this.propSpinVel = (this.facing >= 0 ? -1 : 1) * 13;
+      this.propWiggle = 1.0;
+      // Only reset the idle sleep clock on explicit user interaction (not ambient idle moves, so pet still naps on time!)
+      if (this.specialSource === 'clickPet' || this.specialSource === 'fastPass') {
+        this.lastMoveMs = t;
+        this.lastWakeX = this.cursorX;
+        this.lastWakeY = this.cursorY;
+      }
+      if (this.onSoundEvent) this.onSoundEvent('special');
+      return true;
     }
 
     setScale(scale) {
@@ -123,6 +202,10 @@
       const t = nowMs || performance.now();
       const dx = x - this.lastRawX;
       const dy = y - this.lastRawY;
+      const dtMs = Math.max(1, t - this.lastCursorMs);
+      this.lastCursorMs = t;
+      const instSpeed = (Math.hypot(dx, dy) / dtMs) * 1000;
+      this.cursorSpeed = this.cursorSpeed * 0.55 + instSpeed * 0.45;
       this.lastRawX = x;
       this.lastRawY = y;
       this.cursorX = x;
@@ -192,6 +275,13 @@
         this.dragVy = 0;
       }
 
+      // Clicking the pet's own body fires its signature interaction instead
+      const bodyDist = Math.hypot(this.cursorX - this.petX, this.cursorY - this.petY);
+      const clickedBody = bodyDist <= Math.max(34, this.stopRadius * 0.95);
+      if (clickedBody && this.triggerSpecial('clickPet')) {
+        return;
+      }
+
       if (this.actions.click && this.shakeTimer <= 0) {
         this.clickTimer = this.clickDuration;
         this.propInteractTimer = this.propInteractDuration;
@@ -228,6 +318,7 @@
       if (!this.actions.scroll) return;
       const wasScrolling = this.scrollTimer > 0.05;
       this.scrollTimer = 0.5;
+      this.specialTimer = 0;
       const dir = delta >= 0 ? -1 : 1;
       this.rollVelocity = dir * Math.min(20, Math.max(9.5, Math.abs(delta) * 0.1));
       if (!wasScrolling && this.onSoundEvent) {
@@ -238,6 +329,7 @@
     triggerShake() {
       if (!this.actions.shake) return;
       this.shakeTimer = 2.15;
+      this.specialTimer = 0;
       this.clickTimer = 0;
       this.scrollTimer = 0;
       if (this.onSoundEvent) this.onSoundEvent('shake');
@@ -250,6 +342,7 @@
       if (!this.actions.volume) return;
       this.volumeKind = kind || 'up';
       this.volumeTimer = this.volumeDuration;
+      this.specialTimer = 0;
       if (this.onSoundEvent) this.onSoundEvent('volume');
     }
 
@@ -268,6 +361,8 @@
       if (this.scrollTimer > 0) this.scrollTimer = Math.max(0, this.scrollTimer - clampedDt);
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - clampedDt);
       if (this.volumeTimer > 0) this.volumeTimer = Math.max(0, this.volumeTimer - clampedDt);
+      if (this.specialTimer > 0) this.specialTimer = Math.max(0, this.specialTimer - clampedDt);
+      this.cursorSpeed *= Math.pow(0.02, clampedDt);
       if (this.moveHoldTimer > 0) this.moveHoldTimer = Math.max(0, this.moveHoldTimer - clampedDt);
       if (this.landingSquash > 0) this.landingSquash = Math.max(0, this.landingSquash - clampedDt * 5.8);
       if (this.turnBounce > 0) this.turnBounce = Math.max(0, this.turnBounce - clampedDt * 9.5);
@@ -281,10 +376,17 @@
       const dist = Math.hypot(toX, toY);
 
       const activeDrag = this.isDragging && this.actions.drag;
+      if (activeDrag && this.specialTimer > 0) this.specialTimer = 0;
       const activeSwat = this.clickTimer > 0 && this.actions.click;
 
+      const activeSpecial = this.specialTimer > 0 && this.isSpecialEnabled();
+      const specialApproach = activeSpecial && this.specialDef ? this.specialDef.approach : null;
       const desiredRadius = activeDrag
         ? Math.max(22, this.stopRadius * 0.62)
+        : specialApproach === 'close'
+        ? Math.max(18, this.stopRadius * 0.48)
+        : specialApproach === 'retreat'
+        ? this.stopRadius * 1.45
         : activeSwat
         ? Math.max(24, this.stopRadius * 0.72)
         : this.stopRadius;
@@ -308,9 +410,9 @@
         this.vx = stepX / clampedDt;
         this.vy = stepY / clampedDt;
       } else {
-        // CONTINUOUS CRITICALLY-DAMPED RADIAL CHASE (ZERO START-STOP JUDDER ON SLOW GLIDES!)
-        // Target speed smoothly approaches 0 as excess -> 0 (no artificial 155px/s floor or dead-brake cliff!)
+        // CONTINUOUS CRITICALLY-DAMPED RADIAL CHASE (ZERO START-STOP JUDDER + TRUE RETREAT FOR BUNNY/TARANTULA!)
         const excess = Math.max(0, dist - desiredRadius);
+        const retreatShortfall = specialApproach === 'retreat' ? Math.max(0, desiredRadius - dist) : 0;
         let targetVx = 0;
         let targetVy = 0;
         if (excess > 0.15 && dist > 0.001) {
@@ -321,6 +423,12 @@
             : Math.min(3200, excess * 22);
           targetVx = nx * desiredSpeed;
           targetVy = ny * desiredSpeed;
+        } else if (retreatShortfall > 0.5 && dist > 0.001) {
+          const nx = toX / dist;
+          const ny = toY / dist;
+          const backSpeed = Math.min(420, retreatShortfall * 7.5);
+          targetVx = -nx * backSpeed;
+          targetVy = -ny * backSpeed;
         }
 
         // Smooth exponential velocity tracking (rate 18/s accel, 16/s decel -> butter-smooth glide & arrival!)
@@ -422,8 +530,46 @@
         this.rollVelocity *= Math.pow(0.16, clampedDt);
       }
 
-      // ---- MODE SELECTION WITH CLEAN HYSTERESIS (ZERO IDLE <-> MOVE FLICKER) ----
+      // ---- SIGNATURE INTERACTION AMBIENT TRIGGERS ----
       const idleDuration = t - this.lastMoveMs;
+      if (
+        this.specialTimer <= 0 &&
+        this.shakeTimer <= 0 &&
+        this.scrollTimer <= 0 &&
+        this.volumeTimer <= 0 &&
+        !activeDrag &&
+        this.isSpecialEnabled()
+      ) {
+        const def = this.getSpecialDef();
+        if (def) {
+          if (def.trigger === 'fastPass') {
+            // Cursor sweeps past fast while close to the pet
+            if (this.cursorSpeed > 850 && dist < 125) this.triggerSpecial('fastPass', t);
+          } else if (def.trigger === 'stillNear') {
+            // Cursor rests near the pet for a beat (but before nap time)
+            if (
+              idleDuration > 950 &&
+              idleDuration < this.restDelayMs - 600 &&
+              this.cursorSpeed < 70 &&
+              dist <= this.stopRadius + 34
+            ) {
+              this.triggerSpecial('stillNear', t);
+            }
+          } else if (def.trigger === 'idleProactive') {
+            // Pet starts it on its own while idling near the cursor
+            if (
+              idleDuration > 1700 &&
+              idleDuration < this.restDelayMs - 700 &&
+              dist <= this.stopRadius + 42 &&
+              t >= this.nextSpecialIdleMs
+            ) {
+              this.triggerSpecial('idleProactive', t);
+            }
+          }
+        }
+      }
+
+      // ---- MODE SELECTION WITH CLEAN HYSTERESIS (ZERO IDLE <-> MOVE FLICKER) ----
       const shouldStartWalk = this.actions.move && (dist > desiredRadius + 5 || speed > 36);
       const shouldKeepWalk = this.actions.move && (dist > desiredRadius + 1.5 || speed > 16 || this.moveHoldTimer > 0);
       if (shouldStartWalk) this.moveHoldTimer = 0.20;
@@ -437,6 +583,8 @@
           ? 'scroll'
           : activeDrag
           ? 'drag'
+          : this.specialTimer > 0 && this.isSpecialEnabled()
+          ? 'special'
           : activeSwat
           ? 'click'
           : (this.mode === 'move' ? shouldKeepWalk : shouldStartWalk)
@@ -461,6 +609,7 @@
 
       // Autonomous playful idle nudge at its prop before falling asleep!
       if (
+        this.actions.play !== false &&
         this.mode === 'idle' &&
         idleDuration > 1600 &&
         idleDuration < this.restDelayMs - 900 &&
@@ -512,7 +661,9 @@
       const dragTilt = activeDrag ? this.dragSwingAngle : 0;
 
       let actionProgress = 0;
-      if (this.mode === 'click') {
+      if (this.mode === 'special') {
+        actionProgress = 1 - this.specialTimer / Math.max(0.01, this.specialDuration);
+      } else if (this.mode === 'click') {
         actionProgress = 1 - this.clickTimer / this.clickDuration;
       } else if (this.mode === 'volume') {
         actionProgress = 1 - this.volumeTimer / this.volumeDuration;
@@ -552,6 +703,15 @@
         propSpin: this.propSpin,
         propWiggle: this.propWiggle,
         volumeKind: this.volumeKind,
+        specialActive: this.mode === 'special',
+        specialKind: this.specialDef ? this.specialDef.kind : null,
+        specialMotion: this.specialDef ? this.specialDef.motion : null,
+        specialEffect: this.specialDef ? this.specialDef.effect : null,
+        specialPose: this.specialDef ? this.specialDef.pose : null,
+        specialProgress:
+          this.specialTimer > 0 ? 1 - this.specialTimer / Math.max(0.01, this.specialDuration) : 0,
+        specialSource: this.specialSource,
+        petId: this.petId,
         petX: this.petX,
         petY: this.petY,
         cursorX: this.cursorX,

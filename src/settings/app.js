@@ -1,4 +1,4 @@
-// Main MeowCursor Settings & Interactive Pet Studio UI
+// MeowCursor Studio — Redesigned 3-Column Tactile Clay Atelier UI
 
 (function () {
   const { DEFAULT_SETTINGS, I18N } = window.MeowConfig;
@@ -6,12 +6,12 @@
   const { StickerBuffer, renderPetSticker, renderClickMarker, renderPropInteraction } = window.MeowRenderer;
 
   let settings = Object.assign({}, DEFAULT_SETTINGS);
-  let activeCategory = 'cats';
-  let activeDrawer = null; // 'animal' | 'settings' | null
+  let activeView = 'pets'; // 'pets' | 'actions' | 'cursor' | 'general'
+  let activeCategory = 'all'; // 'all' | 'cats' | 'dogs' | 'spiders' | 'small' | 'wild' | 'custom'
   let isAllStatesOpen = false;
   let recordingHotkey = false;
 
-  // Interactive demo state for the main yellow-mat stage
+  // Interactive demo state for the persistent 3D clay diorama stage
   let forcedStageMode = null;
   let forcedStageUntil = 0;
   let stagePointerX = 0;
@@ -51,44 +51,31 @@
   let stageVolumeKind = 'up';
 
   const stageBuffer = new StickerBuffer(280);
-  const avatarBuffer = new StickerBuffer(110);
   const thumbBuffers = new Map();
 
-  const HOME_STATES = ['move', 'click', 'scroll', 'shake', 'rest', 'volume'];
-  const ALL_STATES = ['move', 'click', 'drag', 'scroll', 'shake', 'rest', 'volume', 'play'];
-  const QUICK_PICK_IDS = ['shorthair', 'tabby', 'corgi', 'red_panda', 'capybara'];
+  const STAGE_PREVIEW_BUTTONS = [
+    { mode: 'move', emoji: '🐾', zh: '小跑', en: 'Walk' },
+    { mode: 'click', emoji: '🖐️', zh: '拍打', en: 'Swat' },
+    { mode: 'scroll', emoji: '🌀', zh: '翻滚', en: 'Roll' },
+    { mode: 'shake', emoji: '💫', zh: '头晕', en: 'Dizzy' },
+    { mode: 'special', emoji: '✨', zh: '专属', en: 'Special' }
+  ];
+  const ALL_STATES = ['move', 'click', 'drag', 'scroll', 'shake', 'rest', 'volume', 'play', 'special'];
 
-  const EYE_RING_SWATCHES = ['#f2c144', '#67c3ff', '#76d472', '#f2788a', '#ffffff', '#221c18'];
-  const POINTER_COLOR_SWATCHES = ['#16161a', '#e9b53a', '#e5544d', '#3b82f6', '#10b981', '#ffffff'];
+  const POINTER_COLOR_SWATCHES = ['#16161a', '#ef7d3b', '#e5544d', '#3b82f6', '#10b981', '#ffffff'];
 
-  // DOM helpers
   const $ = (id) => document.getElementById(id);
-
-  if (window.meowAPI?.mac) {
-    $('showEverywhereTitle').closest('.setting-row').style.display = 'none';
-    I18N.zh.states.volume = { label: '音量', desc: '输出音量改变时跳起' };
-    I18N.en.states.volume = { label: 'Volume', desc: 'Jumps when output volume changes' };
-    Object.assign(I18N.zh, {
-      toggleActiveReplace: '已开启',
-      trayHint: '关闭窗口后宠物会继续运行。点击菜单栏的猫咪图标可重新打开。',
-      startWithWinDesc: '登录 macOS 时自动运行',
-      cursorIntro: '选择自定义指针时会尝试隐藏系统指针',
-      showInScreenshotsDesc: '关闭后尝试隐藏，部分截图和录屏工具仍可捕获'
-    });
-    Object.assign(I18N.en, {
-      toggleActiveReplace: 'On, with pointer marker',
-      startWithWinTitle: 'Start at login',
-      cursorIntro: 'Custom markers try to hide the system pointer',
-      showInScreenshotsDesc: 'Some capture tools may still show the pet when off'
-    });
-  }
 
   function t() {
     return I18N[settings.language] || I18N.zh;
   }
 
+  function isZh() {
+    return settings.language !== 'en';
+  }
+
   function petDisplayName(pet) {
-    return settings.language === 'zh' ? pet.nameZh || pet.nameEn : pet.nameEn || pet.nameZh;
+    return isZh() ? pet.nameZh || pet.nameEn : pet.nameEn || pet.nameZh;
   }
 
   let toastTimer = null;
@@ -97,7 +84,7 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
   }
 
   function patchSettings(partial) {
@@ -105,24 +92,60 @@
     if (partial.actions) {
       settings.actions = Object.assign({}, settings.actions, partial.actions);
     }
+    if (partial.specialActions) {
+      settings.specialActions = Object.assign({}, settings.specialActions, partial.specialActions);
+      partial = Object.assign({}, partial, { specialActions: settings.specialActions });
+    }
     if (window.meowAPI) {
       window.meowAPI.updateSettings(partial);
     }
     syncUI();
   }
 
-  // ==================== DRAWERS & MODAL ====================
-  function setDrawer(name) {
-    activeDrawer = activeDrawer === name ? null : name;
-    $('appShell').classList.toggle('drawer-open', activeDrawer !== null);
-    $('animalDrawer').classList.toggle('open', activeDrawer === 'animal');
-    $('settingsDrawer').classList.toggle('open', activeDrawer === 'settings');
-    $('btnAnimalDrawer').classList.toggle('active', activeDrawer === 'animal');
-    $('btnSettings').classList.toggle('active', activeDrawer === 'settings');
-    if (activeDrawer === 'animal') {
+  // ==================== NAVIGATION & MODAL ====================
+  function setView(viewName) {
+    activeView = viewName;
+    document.querySelectorAll('#railNav .rail-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === viewName);
+    });
+    const map = { pets: 'viewPets', actions: 'viewActions', cursor: 'viewCursor', general: 'viewGeneral' };
+    Object.keys(map).forEach((k) => {
+      const pane = $(map[k]);
+      if (pane) pane.classList.toggle('active', k === viewName);
+    });
+    updateWorkspaceHeader();
+    if (viewName === 'pets') {
       renderAnimalGrid();
       renderColorPresets();
+    } else if (viewName === 'actions') {
+      renderActionsView();
     }
+  }
+
+  function updateWorkspaceHeader() {
+    const zh = isZh();
+    const count = BUILTIN_PETS.length + (settings.customPets ? settings.customPets.length : 0);
+    const meta = {
+      pets: {
+        title: zh ? '宠物工坊' : 'Pet Atelier',
+        sub: zh ? `${count} 只 3D 软陶萌宠 · 一宠一物专属挂件` : `${count} studio 3D clay pets with matching cursor charms`
+      },
+      actions: {
+        title: zh ? '动作与专属互动' : 'Actions & Signature Moves',
+        sub: zh ? '9 种桌面状态 + 22 套动物习性专属互动' : '9 desktop states + 22 per-pet signature cursor interactions'
+      },
+      cursor: {
+        title: zh ? '指针与显示' : 'Cursor & Display',
+        sub: zh ? '自定义点击标记、层级置顶与截屏隐私' : 'Pointer charm style, stacking order & capture privacy'
+      },
+      general: {
+        title: zh ? '系统设置' : 'General & System',
+        sub: zh ? '音效音量、开机自启、快捷键与语言' : 'Sound effects, startup, global hotkey & language'
+      }
+    };
+    const m = meta[activeView] || meta.pets;
+    $('workspaceTitle').textContent = m.title;
+    $('workspaceSub').textContent = m.sub;
   }
 
   function setAllStatesModal(open) {
@@ -131,66 +154,20 @@
     if (open) buildAllStatesModal();
   }
 
-  // ==================== BUILD DYNAMIC UI SECTIONS ====================
-  function drawBrandIcon() {
-    const c = $('brandIconCanvas');
-    const ctx = c.getContext('2d');
-    const dpr = window.devicePixelRatio || 1;
-    c.width = 32 * dpr;
-    c.height = 32 * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, 32, 32);
-
-    // Cute miniature black cat logo mark
-    ctx.fillStyle = '#17171b';
-    ctx.beginPath();
-    ctx.moveTo(6, 12);
-    ctx.lineTo(8, 4);
-    ctx.lineTo(14, 10);
-    ctx.lineTo(18, 10);
-    ctx.lineTo(24, 4);
-    ctx.lineTo(26, 12);
-    ctx.quadraticCurveTo(27, 25, 16, 26);
-    ctx.quadraticCurveTo(5, 25, 6, 12);
-    ctx.closePath();
-    ctx.fill();
-
-    // Golden eye rings
-    ctx.strokeStyle = '#e9b53a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(12.2, 17, 2.4, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(19.8, 17, 2.4, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  function buildStatesStrip() {
-    const strip = $('statesStrip');
-    strip.innerHTML = '';
-    const dict = t();
-    HOME_STATES.forEach((mode) => {
+  // ==================== BUILD DYNAMIC SECTIONS ====================
+  function buildStagePreviewRow() {
+    const row = $('stagePreviewRow');
+    if (!row) return;
+    row.innerHTML = '';
+    const zh = isZh();
+    STAGE_PREVIEW_BUTTONS.forEach((item) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'state-tile';
-      btn.dataset.stateMode = mode;
-
-      const c = document.createElement('canvas');
-      c.width = 128;
-      c.height = 104;
-      btn.appendChild(c);
-
-      const lbl = document.createElement('span');
-      lbl.className = 'state-tile-label';
-      lbl.textContent = dict.states[mode].label;
-      btn.appendChild(lbl);
-
-      btn.addEventListener('click', () => {
-        triggerStagePreview(mode);
-      });
-
-      strip.appendChild(btn);
+      btn.className = 'preview-chip' + (forcedStageMode === item.mode && performance.now() < forcedStageUntil ? ' active' : '');
+      btn.dataset.previewMode = item.mode;
+      btn.innerHTML = `<span class="preview-chip-emoji">${item.emoji}</span><span class="preview-chip-label">${zh ? item.zh : item.en}</span>`;
+      btn.addEventListener('click', () => triggerStagePreview(item.mode));
+      row.appendChild(btn);
     });
   }
 
@@ -198,6 +175,12 @@
     const grid = $('allStatesGrid');
     grid.innerHTML = '';
     const dict = t();
+    const curPet = getPetById(settings.animalId, settings.customPets);
+    const spDef =
+      window.MeowInteractions && curPet
+        ? window.MeowInteractions.getSpecialInteraction(curPet.id, curPet.archetype)
+        : null;
+
     ALL_STATES.forEach((mode) => {
       const card = document.createElement('div');
       card.className = 'modal-state-card';
@@ -205,96 +188,46 @@
 
       const c = document.createElement('canvas');
       c.width = 192;
-      c.height = 164;
+      c.height = 156;
       card.appendChild(c);
 
       const name = document.createElement('div');
       name.className = 'modal-state-name';
-      name.textContent = dict.states[mode].label;
+      name.textContent =
+        mode === 'special' && spDef
+          ? isZh()
+            ? `专属 · ${spDef.labelZh}`
+            : `Special · ${spDef.labelEn}`
+          : dict.states[mode].label;
       card.appendChild(name);
 
       const desc = document.createElement('div');
       desc.className = 'modal-state-desc';
-      desc.textContent = dict.states[mode].desc;
+      desc.textContent =
+        mode === 'special' && spDef
+          ? isZh()
+            ? spDef.descZh
+            : spDef.descEn
+          : dict.states[mode].desc;
       card.appendChild(desc);
 
       card.addEventListener('click', () => {
-        if (settings.sounds) {
-          const pet = getPetById(settings.animalId, settings.customPets);
-          const theme = mode === 'play' || settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
-          window.MeowSound.play(pet.voice || 'cat', mode === 'play' ? 'click' : mode, settings.volume, theme);
-        }
+        triggerStagePreview(mode === 'play' ? 'click' : mode);
       });
 
       grid.appendChild(card);
     });
   }
 
-  function renderQuickDock() {
-    const row = $('quickDockRow');
-    if (!row) return;
-    row.innerHTML = '';
-    const buf = new StickerBuffer(110);
-    QUICK_PICK_IDS.forEach((id) => {
-      const pet = getPetById(id, settings.customPets);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'quick-pet-btn' + (settings.animalId === pet.id ? ' active' : '');
-      btn.dataset.petId = pet.id;
-      btn.title = petDisplayName(pet);
-
-      const c = document.createElement('canvas');
-      c.width = 84;
-      c.height = 84;
-      const cctx = c.getContext('2d');
-      cctx.setTransform(2, 0, 0, 2, 0, 0);
-      renderPetSticker(
-        cctx,
-        21,
-        23,
-        pet,
-        {
-          primaryColor: pet.defaultPrimary,
-          secondaryColor: pet.defaultSecondary,
-          eyeRingColor: pet.defaultEyeRing,
-          shading: settings.shading,
-          artStyle: settings.artStyle || 'clay',
-          outlineEnabled: true,
-          outlineWidth: 2.0,
-          scale: 1,
-          renderScale: 0.56,
-          drawGroundShadow: false
-        },
-        { mode: 'idle', time: 0.4, facing: 1, lookX: -0.2, lookY: 0 },
-        buf
-      );
-      btn.appendChild(c);
-
-      btn.addEventListener('click', () => {
-        activeCategory = pet.category || 'cats';
-        patchSettings({
-          animalId: pet.id,
-          primaryColor: pet.defaultPrimary,
-          secondaryColor: pet.defaultSecondary,
-          eyeRingColor: pet.defaultEyeRing
-        });
-        stagePropTimer = 0.58;
-        stagePropSpinVel = -12;
-        stagePropWiggle = 0.9;
-        if (settings.sounds) {
-          const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
-          window.MeowSound.play(pet.voice || 'cat', 'click', settings.volume, theme);
-        }
-      });
-      row.appendChild(btn);
-    });
-  }
-
   function renderCategoryTabs() {
     const wrap = $('categoryTabs');
+    if (!wrap) return;
     wrap.innerHTML = '';
     const dict = t();
-    const cats = PET_CATEGORIES.slice();
+    const totalCount = BUILTIN_PETS.length + (settings.customPets ? settings.customPets.length : 0);
+    const cats = [{ id: 'all', labelEn: `All ${totalCount}`, labelZh: `全部 ${totalCount}` }].concat(
+      PET_CATEGORIES.slice()
+    );
     if (Array.isArray(settings.customPets) && settings.customPets.length > 0) {
       cats.push({ id: 'custom', labelEn: 'Custom', labelZh: '自定义' });
     }
@@ -302,7 +235,8 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'cat-tab' + (activeCategory === cat.id ? ' active' : '');
-      btn.textContent = dict.categories[cat.id] || cat.labelEn;
+      btn.dataset.category = cat.id;
+      btn.textContent = cat.id === 'all' ? (isZh() ? cat.labelZh : cat.labelEn) : dict.categories[cat.id] || cat.labelEn;
       btn.addEventListener('click', () => {
         activeCategory = cat.id;
         renderCategoryTabs();
@@ -314,62 +248,100 @@
 
   function renderAnimalGrid() {
     const grid = $('animalGrid');
+    if (!grid) return;
     grid.innerHTML = '';
+    const dict = t();
 
-    const list =
-      activeCategory === 'custom'
-        ? settings.customPets || []
-        : BUILTIN_PETS.filter((p) => p.category === activeCategory);
+    let list;
+    if (activeCategory === 'all') {
+      list = BUILTIN_PETS.concat(settings.customPets || []);
+    } else if (activeCategory === 'custom') {
+      list = settings.customPets || [];
+    } else {
+      list = BUILTIN_PETS.filter((p) => p.category === activeCategory);
+    }
 
+    const buf = new StickerBuffer(136);
     list.forEach((pet) => {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'animal-card' + (settings.animalId === pet.id ? ' active' : '');
+      card.dataset.petId = pet.id;
 
       const c = document.createElement('canvas');
-      c.width = 128;
-      c.height = 116;
+      c.width = 168;
+      c.height = 140;
       const cctx = c.getContext('2d');
-      const buf = new StickerBuffer(130);
+      cctx.setTransform(2, 0, 0, 2, 0, 0);
+
+      // Render crisp 3D clay pet slightly offset right, with its miniature 3D clay prop charm tucked neatly on the left!
+      const isSelectedPet = settings.animalId === pet.id;
+      const cardPresetId = isSelectedPet ? settings.presetId || null : null;
       renderPetSticker(
         cctx,
-        64,
-        60,
+        48,
+        36,
         pet,
         {
-          primaryColor: pet.defaultPrimary,
-          secondaryColor: pet.defaultSecondary,
-          eyeRingColor: pet.defaultEyeRing,
+          presetId: cardPresetId,
+          primaryColor: isSelectedPet ? settings.primaryColor || pet.defaultPrimary : pet.defaultPrimary,
+          secondaryColor: isSelectedPet ? settings.secondaryColor || pet.defaultSecondary : pet.defaultSecondary,
           shading: settings.shading,
-          artStyle: settings.artStyle || 'clay',
-          outlineEnabled: settings.outlineEnabled,
-          outlineWidth: settings.outlineWidth == null ? 3.5 : settings.outlineWidth,
+          artStyle: 'clay',
+          outlineEnabled: true,
+          outlineWidth: 2.8,
           scale: 1,
-          renderScale: 1.24,
+          renderScale: 0.72,
           drawGroundShadow: true
         },
-        { mode: 'idle', time: 0.4, facing: 1, lookX: -0.2, lookY: 0 },
+        { mode: 'idle', time: 0.4, facing: 1, visualFacing: 1, lookX: -0.2, lookY: 0 },
         buf
       );
-      card.appendChild(c);
 
-      const label = document.createElement('span');
-      label.className = 'animal-card-name';
-      label.textContent = petDisplayName(pet);
-      card.appendChild(label);
+      renderClickMarker(cctx, 18, 46, {
+        pointerMode: 'themed',
+        pointerTheme: pet.pointerTheme || 'yarn',
+        petId: pet.id,
+        pointerColor: '#16161a',
+        pointerSize: 0.62,
+        clickPulse: 0,
+        time: 0.4,
+        walkPhase: 0
+      });
+
+      const name = document.createElement('span');
+      name.className = 'animal-card-name';
+      name.textContent = petDisplayName(pet);
+
+      const propTag = document.createElement('span');
+      propTag.className = 'animal-card-prop';
+      const thKey = pet.pointerTheme || 'yarn';
+      propTag.textContent = (dict.pointerThemes && dict.pointerThemes[thKey]) || '';
+
+      card.appendChild(c);
+      card.appendChild(name);
+      card.appendChild(propTag);
 
       card.addEventListener('click', () => {
+        const defaultPresetId = (pet.presets && pet.presets[0] && pet.presets[0].id) || null;
+        if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites && Array.isArray(pet.presets)) {
+          pet.presets.forEach((pr) => window.MeowRenderer.preloadPresetSprites(pet.id, pr.id));
+        }
         patchSettings({
           animalId: pet.id,
+          presetId: defaultPresetId,
           primaryColor: pet.defaultPrimary,
-          secondaryColor: pet.defaultSecondary,
-          eyeRingColor: pet.defaultEyeRing
+          secondaryColor: pet.defaultSecondary
         });
-        if (settings.sounds) {
-          window.MeowSound.play(pet.voice || 'cat', 'click', settings.volume);
-        }
+        stagePropTimer = 0.58;
+        stagePropSpinVel = -12;
+        stagePropWiggle = 0.9;
         renderAnimalGrid();
         renderColorPresets();
+        if (settings.sounds) {
+          const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
+          window.MeowSound.play(pet.voice || 'cat', 'click', settings.volume, theme);
+        }
       });
 
       grid.appendChild(card);
@@ -377,129 +349,110 @@
   }
 
   function renderColorPresets() {
-    const wrap = $('colorPresets');
-    wrap.innerHTML = '';
     const pet = getPetById(settings.animalId, settings.customPets);
     const dict = t();
+    const wrap = $('colorPresets');
+    const colorsCard = $('colorsWrap');
+    const presets = pet.presets || [];
+    if (colorsCard) {
+      colorsCard.style.display = presets.length > 0 ? 'flex' : 'none';
+    }
+    if (!wrap) return;
 
-    $('coloursSectionLabel').textContent =
-      settings.language === 'zh'
-        ? `${petDisplayName(pet)}${dict.coloursSuffix}`
-        : `${petDisplayName(pet)} ${dict.coloursSuffix}`;
+    $('coloursSectionLabel').textContent = isZh()
+      ? `${petDisplayName(pet)} · ${dict.coloursSuffix}`
+      : `${petDisplayName(pet)} ${dict.coloursSuffix}`;
 
-    const presets = pet.presets || [
-      { id: 'default', labelEn: 'Default', labelZh: '默认', primary: pet.defaultPrimary, secondary: pet.defaultSecondary, eyeRing: pet.defaultEyeRing }
-    ];
+    // Preload all official 3D clay color variants for the active pet so switching is zero-latency!
+    if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
+      presets.forEach((pr) => window.MeowRenderer.preloadPresetSprites(pet.id, pr.id));
+    }
 
-    let matchedPreset = false;
-    presets.forEach((pr) => {
-      const isActive =
-        settings.primaryColor.toLowerCase() === pr.primary.toLowerCase() &&
-        settings.secondaryColor.toLowerCase() === pr.secondary.toLowerCase();
-      if (isActive) matchedPreset = true;
+    const activeVariant = window.MeowRenderer && window.MeowRenderer.resolveVariantPresetId
+      ? window.MeowRenderer.resolveVariantPresetId(pet, settings)
+      : null;
 
+    wrap.innerHTML = '';
+    presets.forEach((p, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
+      const isActive = activeVariant ? p.id === activeVariant : idx === 0;
       btn.className = 'preset-pill' + (isActive ? ' active' : '');
-
+      btn.dataset.presetId = p.id;
       const dot = document.createElement('span');
       dot.className = 'preset-dot';
-      dot.style.background = pr.primary;
+      dot.style.background = p.primary;
+      const lbl = document.createElement('span');
+      lbl.textContent = isZh() ? p.labelZh || p.labelEn : p.labelEn;
       btn.appendChild(dot);
-
-      const text = document.createElement('span');
-      text.textContent = settings.language === 'zh' ? pr.labelZh || pr.labelEn : pr.labelEn;
-      btn.appendChild(text);
-
+      btn.appendChild(lbl);
       btn.addEventListener('click', () => {
-        const isDefaultCoat =
-          pr.primary.toLowerCase() === (pet.defaultPrimary || '').toLowerCase() &&
-          pr.secondary.toLowerCase() === (pet.defaultSecondary || '').toLowerCase();
+        if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
+          window.MeowRenderer.preloadPresetSprites(pet.id, p.id);
+        }
         patchSettings({
-          primaryColor: pr.primary,
-          secondaryColor: pr.secondary,
-          eyeRingColor: pr.eyeRing || settings.eyeRingColor,
-          artStyle: isDefaultCoat ? (settings.artStyle || 'clay') : 'vector'
+          presetId: p.id,
+          primaryColor: p.primary,
+          secondaryColor: p.secondary
         });
+        renderAnimalGrid();
         renderColorPresets();
+        if (settings.sounds) {
+          const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
+          window.MeowSound.play(pet.voice || 'cat', 'click', settings.volume, theme);
+        }
       });
       wrap.appendChild(btn);
     });
-
-    // Custom color picker pill
-    const customLabel = document.createElement('label');
-    customLabel.className = 'preset-pill' + (!matchedPreset ? ' active' : '');
-    customLabel.style.position = 'relative';
-
-    const rdot = document.createElement('span');
-    rdot.className = 'preset-dot rainbow-dot';
-    customLabel.appendChild(rdot);
-
-    const ctxt = document.createElement('span');
-    ctxt.textContent = dict.customColour;
-    customLabel.appendChild(ctxt);
-
-    const picker = document.createElement('input');
-    picker.type = 'color';
-    picker.className = 'color-input-hidden';
-    picker.value = settings.primaryColor || '#16161a';
-    picker.addEventListener('input', (e) => {
-      patchSettings({ primaryColor: e.target.value, artStyle: 'vector' });
-      renderColorPresets();
-    });
-    customLabel.appendChild(picker);
-    wrap.appendChild(customLabel);
   }
 
-  function renderSwatchRow(containerId, swatches, currentColor, onPick) {
+  function renderSwatchRow(containerId, colors, currentColor, onPick) {
     const wrap = $(containerId);
+    if (!wrap) return;
     wrap.innerHTML = '';
-    swatches.forEach((hex) => {
+    colors.forEach((hex) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'swatch-btn' + (currentColor.toLowerCase() === hex.toLowerCase() ? ' active' : '');
+      btn.className = 'swatch-btn' + ((currentColor || '').toLowerCase() === hex.toLowerCase() ? ' active' : '');
       btn.style.background = hex;
       btn.addEventListener('click', () => onPick(hex));
       wrap.appendChild(btn);
     });
-
-    // Custom rainbow color picker swatch
-    const custom = document.createElement('label');
-    custom.className = 'swatch-btn rainbow-dot';
-    custom.style.position = 'relative';
-    custom.style.display = 'inline-block';
-    const inp = document.createElement('input');
-    inp.type = 'color';
-    inp.className = 'color-input-hidden';
-    inp.value = currentColor || '#e9b53a';
-    inp.addEventListener('input', (e) => onPick(e.target.value));
-    custom.appendChild(inp);
-    wrap.appendChild(custom);
   }
 
-  function renderActionsTab() {
-    const list = $('actionsList');
-    list.innerHTML = '';
-    const dict = t();
-    ALL_STATES.forEach((key) => {
-      const row = document.createElement('div');
-      row.className = 'setting-row';
+  function renderActionsView() {
+    const coreGrid = $('coreActionsGrid');
+    const spGrid = $('specialPetsGrid');
+    if (!coreGrid || !spGrid) return;
 
-      const info = document.createElement('div');
-      const title = document.createElement('div');
-      title.className = 'row-title';
-      title.textContent = dict.states[key].label;
-      const sub = document.createElement('div');
-      sub.className = 'row-sub';
-      sub.textContent = dict.states[key].desc;
-      info.appendChild(title);
-      info.appendChild(sub);
+    const dict = t();
+    const curPet = getPetById(settings.animalId, settings.customPets);
+    const curSpDef =
+      window.MeowInteractions && curPet
+        ? window.MeowInteractions.getSpecialInteraction(curPet.id, curPet.archetype)
+        : null;
+
+    coreGrid.innerHTML = '';
+    ALL_STATES.forEach((key) => {
+      const isOn = settings.actions[key] !== false;
+      const card = document.createElement('div');
+      card.className = 'action-bento-card' + (isOn ? '' : ' off');
+      card.dataset.actionCard = key;
+
+      const top = document.createElement('div');
+      top.className = 'action-bento-top';
+
+      const c = document.createElement('canvas');
+      c.width = 132;
+      c.height = 108;
+      top.appendChild(c);
 
       const sw = document.createElement('label');
-      sw.className = 'switch';
+      sw.className = 'switch switch-sm';
       const cb = document.createElement('input');
       cb.type = 'checkbox';
-      cb.checked = settings.actions[key] !== false;
+      cb.checked = isOn;
+      cb.addEventListener('click', (e) => e.stopPropagation());
       cb.addEventListener('change', () => {
         const nextActions = Object.assign({}, settings.actions, { [key]: cb.checked });
         patchSettings({ actions: nextActions });
@@ -508,47 +461,130 @@
       sl.className = 'slider';
       sw.appendChild(cb);
       sw.appendChild(sl);
+      top.appendChild(sw);
 
-      row.appendChild(info);
-      row.appendChild(sw);
-      list.appendChild(row);
+      const name = document.createElement('div');
+      name.className = 'action-bento-name';
+      name.textContent =
+        key === 'special' && curSpDef
+          ? isZh()
+            ? `专属 · ${curSpDef.labelZh}`
+            : `Special · ${curSpDef.labelEn}`
+          : dict.states[key].label;
+
+      const desc = document.createElement('div');
+      desc.className = 'action-bento-desc';
+      desc.textContent =
+        key === 'special' && curSpDef
+          ? isZh()
+            ? curSpDef.descZh
+            : curSpDef.descEn
+          : dict.states[key].desc;
+
+      card.appendChild(top);
+      card.appendChild(name);
+      card.appendChild(desc);
+
+      card.addEventListener('click', () => {
+        triggerStagePreview(key === 'play' ? 'click' : key);
+      });
+
+      coreGrid.appendChild(card);
+    });
+
+    // 22 Per-pet signature cursor interaction switches
+    spGrid.innerHTML = '';
+    const interactions = window.MeowInteractions;
+    const specialMasterOn = settings.actions.special !== false;
+    $('specialSectionHead').style.opacity = specialMasterOn ? '1' : '0.45';
+    $('specialPerPetTitle').textContent = isZh()
+      ? `${BUILTIN_PETS.length} 只动物专属光标互动`
+      : `Per-pet signature moves (${BUILTIN_PETS.length})`;
+    $('specialPerPetDesc').textContent = dict.specialPerPetDesc;
+
+    BUILTIN_PETS.forEach((pet) => {
+      const def = interactions ? interactions.getSpecialInteraction(pet.id, pet.archetype) : null;
+      const card = document.createElement('div');
+      card.className = 'special-pet-card';
+      card.style.opacity = specialMasterOn ? '1' : '0.45';
+
+      const info = document.createElement('div');
+      info.className = 'special-pet-info';
+      const title = document.createElement('div');
+      title.className = 'special-pet-title';
+      title.textContent =
+        petDisplayName(pet) + ' · ' + (def ? (isZh() ? def.labelZh : def.labelEn) : '');
+      const desc = document.createElement('div');
+      desc.className = 'special-pet-desc';
+      desc.textContent = def ? (isZh() ? def.descZh : def.descEn) : '';
+      info.appendChild(title);
+      info.appendChild(desc);
+
+      const sw = document.createElement('label');
+      sw.className = 'switch switch-sm';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !settings.specialActions || settings.specialActions[pet.id] !== false;
+      cb.addEventListener('change', () => {
+        patchSettings({ specialActions: { [pet.id]: cb.checked } });
+      });
+      const sl = document.createElement('span');
+      sl.className = 'slider';
+      sw.appendChild(cb);
+      sw.appendChild(sl);
+
+      card.appendChild(info);
+      card.appendChild(sw);
+      spGrid.appendChild(card);
     });
   }
 
-  // ==================== SYNC ALL TEXT & CONTROLS ====================
+  // ==================== SYNC ALL UI FROM SETTINGS ====================
   function syncUI() {
     const dict = t();
+    const zh = isZh();
     const pet = getPetById(settings.animalId, settings.customPets);
     const pName = petDisplayName(pet);
+    const spDef =
+      window.MeowInteractions && pet
+        ? window.MeowInteractions.getSpecialInteraction(pet.id, pet.archetype)
+        : null;
+    const hostPlatform = (window.meowAPI && window.meowAPI.platform) || 'win32';
 
-    $('btnAllStates').textContent = dict.allStates;
-    $('btnLang').textContent = settings.language === 'zh' ? 'EN' : '中文';
-    $('heroTitle').textContent =
-      settings.language === 'zh'
-        ? `${dict.heroTitlePrefix}${pName}`
-        : `${dict.heroTitlePrefix}${pName.toLowerCase()}`;
-    $('heroDesc').textContent = settings.pointerMode === 'own' ? dict.heroDescOwn : dict.heroDesc;
+    // Nav rail labels
+    $('navLabelPets').textContent = zh ? '宠物' : 'Pets';
+    $('navLabelActions').textContent = zh ? '动作' : 'Actions';
+    $('navLabelCursor').textContent = zh ? '指针' : 'Cursor';
+    $('navLabelGeneral').textContent = zh ? '设置' : 'System';
+    $('btnLang').textContent = zh ? 'EN' : '中文';
+    $('btnQuit').title = dict.quitApp;
+    updateWorkspaceHeader();
 
-    $('masterCardTitle').textContent =
-      settings.language === 'zh' ? `${pName}${dict.cursorSuffix}` : `${pName} ${dict.cursorSuffix}`;
+    // Persistent stage column
     const hotkeyText = (settings.hotkey || 'Alt+Shift+C').replace(/\+/g, ' + ');
     $('statusPill').classList.toggle('paused', !settings.enabled);
     $('statusPillText').textContent = settings.enabled
-      ? settings.language === 'zh'
+      ? zh
         ? `运行中 · ${hotkeyText}`
         : `Active · ${hotkeyText}`
-      : settings.language === 'zh'
+      : zh
       ? `已暂停 · ${hotkeyText}`
       : `Paused · ${hotkeyText}`;
 
-    $('quickDockLabel').textContent = settings.language === 'zh' ? '快捷切换' : 'Quick pick';
-    $('btnQuickMore').textContent = settings.language === 'zh' ? '全部 16 只 ›' : 'All 16 pets ›';
+    $('toggleMaster').checked = !!settings.enabled;
+    $('heroTitle').textContent = pName;
+    if (spDef) {
+      $('stageSpecialPill').style.display = 'inline-flex';
+      $('stageSpecialPill').textContent = zh ? `✨ ${spDef.labelZh}` : `✨ ${spDef.labelEn}`;
+    } else {
+      $('stageSpecialPill').style.display = 'none';
+    }
 
     const activeThemeKey = pet.pointerTheme || 'yarn';
     const activeThemeName = (dict.pointerThemes && dict.pointerThemes[activeThemeKey]) || dict.modeThemed;
     const pointerChipText =
       settings.pointerMode === 'themed'
-        ? settings.language === 'zh'
+        ? zh
           ? `专属 · ${activeThemeName}`
           : activeThemeName
         : settings.pointerMode === 'paw'
@@ -566,46 +602,44 @@
     $('stageToyChipLabel').textContent = pointerChipText;
     $('stageToyChip').style.display = settings.pointerMode === 'own' ? 'none' : 'inline-flex';
     drawStageToyChipIcon(pet);
-    renderQuickDock();
 
-    $('toggleMaster').checked = !!settings.enabled;
-    $('trayHint').textContent = dict.trayHint;
-    $('btnQuit').textContent = dict.quitApp;
     $('stageHint').textContent = dict.stageHint;
+    $('quickPreviewTitle').textContent = zh ? '动作试玩' : 'Quick preview';
+    $('btnAllStates').textContent = zh ? '全部 9 种 ›' : 'All 9 states ›';
+    buildStagePreviewRow();
 
-    // Animal Drawer text
-    $('animalDrawerTitle').textContent = dict.chooseAnimal;
-    if ($('artStyleLabel')) $('artStyleLabel').textContent = dict.artStyleTitle;
-    if ($('btnStyleClay')) $('btnStyleClay').textContent = dict.artStyleClay;
-    if ($('btnStyleVector')) $('btnStyleVector').textContent = dict.artStyleVector;
-    const curArt = settings.artStyle || 'clay';
-    document.querySelectorAll('#artStyleTabs [data-art-style]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.artStyle === curArt);
-    });
+    $('trayHint').textContent =
+      hostPlatform === 'darwin'
+        ? dict.trayHintMac || dict.trayHint
+        : hostPlatform === 'linux'
+        ? dict.trayHintLinux || dict.trayHint
+        : dict.trayHint;
+
+    // View 1: Pets appearance controls
     $('dropHint').textContent = dict.dropHint;
     $('btnAddFile').textContent = dict.addFile;
-    $('btnExportFile').textContent = settings.language === 'zh' ? '导出' : 'Export';
+    $('btnExportFile').textContent = zh ? '导出' : 'Export';
     $('shadingTitle').textContent = dict.shadingTitle;
-    $('shadingDesc').textContent = dict.shadingDesc;
+    $('shadingDesc').textContent = zh ? '立体软陶质感' : 'Soft studio light';
     $('toggleShading').checked = settings.shading !== false;
     $('outlineTitle').textContent = dict.outlineTitle;
-    $('outlineDesc').textContent = dict.outlineDesc;
+    $('outlineDesc').textContent = zh ? '模切轮廓与投影' : 'Die-cut white border';
     $('toggleOutline').checked = settings.outlineEnabled !== false;
     $('outlineWidthLabel').textContent = dict.outlineWidthTitle;
     const ow = settings.outlineWidth == null ? 3.5 : settings.outlineWidth;
     $('rangeOutlineWidth').value = Math.round(ow * 10);
     $('outlineWidthValue').textContent = `${ow.toFixed(1)}px`;
-    $('outlineWidthSection').style.display = settings.outlineEnabled !== false ? 'block' : 'none';
-    $('eyeRingLabel').textContent = dict.eyeRingTitle;
+    $('outlineWidthSection').style.opacity = settings.outlineEnabled !== false ? '1' : '0.42';
     $('sizeLabel').textContent = dict.sizeTitle;
     $('rangeScale').value = Math.round((settings.scale || 1) * 100);
     $('sizeValue').textContent = `${Math.round((settings.scale || 1) * 100)}%`;
 
-    // Settings Drawer text
-    $('settingsDrawerTitle').textContent = dict.settings;
-    $('tabBtnCursor').textContent = dict.tabCursor;
-    $('tabBtnActions').textContent = dict.tabActions;
-    $('tabBtnGeneral').textContent = dict.tabGeneral;
+    // View 2: Actions headings
+    $('actionsCoreTitle').textContent = zh ? '基础与招牌动作（点击卡片实时试玩）' : 'Core & signature moves (click to preview)';
+    $('actionsIntro').textContent = dict.actionsIntro;
+
+    // View 3: Cursor
+    $('cursorModeHeading').textContent = zh ? '指针标记样式' : 'Pointer marker style';
     $('cursorIntro').textContent = dict.cursorIntro;
     $('alwaysInFrontTitle').textContent = dict.alwaysInFrontTitle;
     $('alwaysInFrontDesc').textContent = dict.alwaysInFrontDesc;
@@ -617,13 +651,15 @@
     $('showInScreenshotsDesc').textContent = dict.showInScreenshotsDesc;
     $('toggleShowInScreenshots').checked = !!settings.showInScreenshots;
 
-    const themeKey = pet.pointerTheme || 'yarn';
-    const themeLabel = (dict.pointerThemes && dict.pointerThemes[themeKey]) || dict.modeThemed;
-    $('modeThemedLabel').textContent =
-      settings.language === 'zh' ? `专属 · ${themeLabel}` : themeLabel;
+    $('modeThemedLabel').textContent = zh ? `专属 · ${activeThemeName}` : activeThemeName;
+    $('modeThemedSub').textContent = zh ? '3D 软陶专属互动挂件' : '3D clay themed charm';
     $('modePawLabel').textContent = dict.modePaw;
+    $('modePawSub').textContent = zh ? '简约可爱肉垫标记' : 'Crisp paw click mark';
     $('modeDotLabel').textContent = dict.modeDot;
+    $('modeDotSub').textContent = zh ? '极致轻量精准定位' : 'Minimal precision dot';
     $('modeOwnLabel').textContent = dict.modeOwn;
+    $('modeOwnSub').textContent = zh ? '保留箭头，宠物伴飞' : 'Keep OS arrow cursor';
+
     document.querySelectorAll('.pointer-card').forEach((card) => {
       card.classList.toggle('active', card.dataset.mode === settings.pointerMode);
     });
@@ -634,48 +670,59 @@
     $('rangePointerSize').value = Math.round((settings.pointerSize || 1) * 100);
     $('pointerSizeVal').textContent = `${Math.round((settings.pointerSize || 1) * 100)}%`;
 
-    $('actionsIntro').textContent = dict.actionsIntro;
+    // View 4: General
     $('soundsTitle').textContent = dict.soundsTitle;
     $('soundsDesc').textContent = dict.soundsDesc;
     $('toggleSounds').checked = settings.sounds !== false;
     $('volumeTitle').textContent = dict.volumeTitle;
     $('rangeVolume').value = Math.round((settings.volume == null ? 0.6 : settings.volume) * 100);
     $('volumeVal').textContent = `${Math.round((settings.volume == null ? 0.6 : settings.volume) * 100)}%`;
-    $('startWithWinTitle').textContent = dict.startWithWinTitle;
-    $('startWithWinDesc').textContent = dict.startWithWinDesc;
+    $('startWithWinTitle').textContent =
+      hostPlatform === 'darwin'
+        ? dict.startWithMacTitle || dict.startWithWinTitle
+        : hostPlatform === 'linux'
+        ? dict.startWithLinuxTitle || dict.startWithWinTitle
+        : dict.startWithWinTitle;
+    $('startWithWinDesc').textContent =
+      hostPlatform === 'darwin'
+        ? dict.startWithMacDesc || dict.startWithWinDesc
+        : hostPlatform === 'linux'
+        ? dict.startWithLinuxDesc || dict.startWithWinDesc
+        : dict.startWithWinDesc;
     $('toggleStartWithWin').checked = !!settings.startWithWindows;
     $('hotkeyTitle').textContent = dict.hotkeyTitle;
     $('hotkeyDesc').textContent = dict.hotkeyDesc;
-    $('btnHotkey').textContent = recordingHotkey
-      ? dict.hotkeyRecording
-      : (settings.hotkey || 'Alt+Shift+C').replace(/\+/g, ' + ');
+    $('btnHotkey').textContent = recordingHotkey ? dict.hotkeyRecording : hotkeyText;
     $('languageTitle').textContent = dict.languageTitle;
     $('languageDesc').textContent = dict.languageDesc;
+    $('safetyTitle').textContent = zh ? '系统指针应急保护' : 'System cursor safety';
+    $('safetyDesc').textContent = zh ? '如果原生指针异常隐藏，点击按钮可立即还原' : 'Instantly restore your native OS cursor anytime';
     $('btnRestoreCursor').textContent = dict.restoreCursorBtn;
+    $('aboutSub').textContent = zh
+      ? `100% 本地离线 · 免费开源（MIT）· ${BUILTIN_PETS.length} 只 3D 软陶萌宠 · Win / macOS / Linux`
+      : `100% offline · MIT Open Source · ${BUILTIN_PETS.length} 3D Clay Pets · Win / macOS / Linux`;
+
     $('allStatesModalTitle').textContent = dict.allStates;
+    $('allStatesModalSub').textContent = zh
+      ? '点击任意卡片即可试听音效并在舞台演示'
+      : 'Click any card to preview on the stage with sound';
 
     document.querySelectorAll('.lang-opt').forEach((el) => {
       el.classList.toggle('active', el.dataset.lang === settings.language);
     });
 
-    // Update state strip labels & disabled visuals
-    document.querySelectorAll('.state-tile').forEach((tile) => {
-      const m = tile.dataset.stateMode;
-      tile.querySelector('.state-tile-label').textContent = dict.states[m].label;
-      tile.classList.toggle('disabled', settings.actions[m] === false);
-      tile.classList.toggle('active', forcedStageMode === m && performance.now() < forcedStageUntil);
-    });
-
-    renderSwatchRow('eyeRingSwatches', EYE_RING_SWATCHES, settings.eyeRingColor || '#f2c144', (hex) => {
-      patchSettings({ eyeRingColor: hex });
-    });
     renderSwatchRow('pointerColorSwatches', POINTER_COLOR_SWATCHES, settings.pointerColor || '#16161a', (hex) => {
       patchSettings({ pointerColor: hex });
     });
 
     renderCategoryTabs();
-    renderActionsTab();
-    drawAvatarBadge();
+    if (activeView === 'pets') {
+      renderAnimalGrid();
+      renderColorPresets();
+    } else if (activeView === 'actions') {
+      renderActionsView();
+    }
+    if (isAllStatesOpen) buildAllStatesModal();
     syncSliderFills();
   }
 
@@ -698,8 +745,9 @@
     renderClickMarker(ctx, 11, 11, {
       pointerMode: settings.pointerMode === 'own' ? 'themed' : settings.pointerMode,
       pointerTheme: (pet && pet.pointerTheme) || 'yarn',
+      petId: pet && pet.id,
       pointerColor: settings.pointerColor,
-      pointerSize: settings.pointerMode === 'dot' ? 1.2 : 0.78,
+      pointerSize: settings.pointerMode === 'dot' ? 1.2 : settings.pointerMode === 'paw' ? 0.85 : 0.50,
       clickPulse: 0,
       time: 0.4,
       walkPhase: 0
@@ -711,55 +759,24 @@
     if (!c) return;
     const ctx = c.getContext('2d');
     ctx.setTransform(2, 0, 0, 2, 0, 0);
-    ctx.clearRect(0, 0, 30, 30);
-    renderClickMarker(ctx, 15, 15, {
+    ctx.clearRect(0, 0, 38, 38);
+    renderClickMarker(ctx, 19, 19, {
       pointerMode: 'themed',
       pointerTheme: (pet && pet.pointerTheme) || 'yarn',
+      petId: pet && pet.id,
       pointerColor: settings.pointerColor,
-      pointerSize: 1.05,
+      pointerSize: 0.82,
       clickPulse: 0,
       time: 0.4,
       walkPhase: 0
     });
   }
 
-  function drawAvatarBadge() {
-    const c = $('avatarCanvas');
-    const ctx = c.getContext('2d');
-    const dpr = window.devicePixelRatio || 1;
-    c.width = 44 * dpr;
-    c.height = 44 * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, 44, 44);
-
-    const pet = getPetById(settings.animalId, settings.customPets);
-    renderPetSticker(
-      ctx,
-      22,
-      25,
-      pet,
-      {
-        primaryColor: settings.primaryColor || pet.defaultPrimary,
-        secondaryColor: settings.secondaryColor || pet.defaultSecondary,
-        eyeRingColor: settings.eyeRingColor || pet.defaultEyeRing,
-        shading: settings.shading,
-        artStyle: settings.artStyle || 'clay',
-        outlineEnabled: true,
-        outlineWidth: 2.0,
-        scale: 1,
-        renderScale: 0.52,
-        drawGroundShadow: false
-      },
-      { mode: 'idle', time: 0.5, facing: 1, lookX: 0, lookY: 0 },
-      avatarBuffer
-    );
-  }
-
   // ==================== INTERACTIVE STAGE PREVIEW ====================
   function triggerStagePreview(mode) {
     forcedStageMode = mode;
-    forcedStageUntil = performance.now() + (mode === 'rest' || mode === 'shake' ? 3200 : 1800);
-    if (mode === 'click') {
+    forcedStageUntil = performance.now() + (mode === 'rest' || mode === 'shake' ? 3200 : 1900);
+    if (mode === 'click' || mode === 'special') {
       stageClickPulse = 1.0;
       stagePropTimer = 0.62;
       stagePropSpinVel = -14;
@@ -774,7 +791,7 @@
       const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
       window.MeowSound.play(pet.voice || 'cat', mode, settings.volume, theme);
     }
-    syncUI();
+    buildStagePreviewRow();
   }
 
   function setupStageInteractions() {
@@ -819,12 +836,16 @@
     });
 
     stage.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button')) return;
       const p = getRel(e);
       stageIsDown = true;
       stageIsDragging = false;
       stageDownX = p.x;
       stageDownY = p.y;
-      triggerStagePreview('click');
+      const petCenterX = p.w * 0.5 + stagePetX;
+      const petCenterY = p.h * 0.44 + stagePetY;
+      const hitPet = Math.hypot(p.x - petCenterX, p.y - petCenterY) < 62;
+      triggerStagePreview(hitPet ? 'special' : 'click');
     });
 
     window.addEventListener('mouseup', () => {
@@ -839,7 +860,7 @@
         stageRollAngle += (e.deltaY > 0 ? 1 : -1) * 0.7;
         forcedStageMode = 'scroll';
         forcedStageUntil = performance.now() + 800;
-        syncUI();
+        buildStagePreviewRow();
       },
       { passive: false }
     );
@@ -873,6 +894,7 @@
         };
         const nextCustom = (settings.customPets || []).concat([newPet]);
         activeCategory = 'custom';
+        setView('pets');
         patchSettings({
           customPets: nextCustom,
           animalId: newPet.id,
@@ -880,8 +902,6 @@
           secondaryColor: newPet.defaultSecondary,
           eyeRingColor: newPet.defaultEyeRing
         });
-        renderAnimalGrid();
-        renderColorPresets();
         showToast(`${dict.importSuccess}: ${petDisplayName(newPet)}`);
       } else if (file.type.startsWith('image/')) {
         const reader = new FileReader();
@@ -904,19 +924,18 @@
           };
           const nextCustom = (settings.customPets || []).concat([newPet]);
           activeCategory = 'custom';
+          setView('pets');
           patchSettings({
             customPets: nextCustom,
             animalId: newPet.id
           });
-          renderAnimalGrid();
-          renderColorPresets();
           showToast(`${dict.importSuccess}: ${cleanName}`);
         };
         reader.readAsDataURL(file);
       } else {
         showToast(dict.importError);
       }
-    } catch (err) {
+    } catch (_err) {
       showToast(dict.importError);
     }
   }
@@ -931,6 +950,7 @@
       pattern: pet.pattern,
       voice: pet.voice,
       pointerTheme: pet.pointerTheme || 'yarn',
+      petId: pet.id,
       primaryColor: settings.primaryColor,
       secondaryColor: settings.secondaryColor,
       eyeRingColor: settings.eyeRingColor,
@@ -948,7 +968,7 @@
     showToast(t().exportSuccess);
   }
 
-  // ==================== ANIMATION LOOP (STAGE + 6 THUMBNAILS + MODAL) ====================
+  // ==================== ANIMATION LOOP ====================
   let lastAnimMs = performance.now();
 
   function renderFrame(nowMs) {
@@ -958,16 +978,16 @@
 
     const pet = getPetById(settings.animalId, settings.customPets);
     const baseStyle = {
+      presetId: settings.presetId || null,
       primaryColor: settings.primaryColor || pet.defaultPrimary,
       secondaryColor: settings.secondaryColor || pet.defaultSecondary,
-      eyeRingColor: settings.eyeRingColor || pet.defaultEyeRing,
       shading: settings.shading,
-      artStyle: settings.artStyle || 'clay',
+      artStyle: 'clay',
       outlineEnabled: settings.outlineEnabled,
       outlineWidth: settings.outlineWidth
     };
 
-    // 1. Main Interactive Yellow-Mat Stage
+    // 1. Main Interactive 3D Ceramic Plinth Diorama
     const stageCanvas = $('stageCanvas');
     const stageRect = stageCanvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -983,39 +1003,58 @@
       sctx.clearRect(0, 0, stageRect.width, stageRect.height);
 
       const cx = stageRect.width * 0.5;
-      const cy = stageRect.height * 0.56;
+      const cy = stageRect.height * 0.44;
 
-      // Sunlit warm honey-gold oval play mat with soft ambient rim glow
-      const matRx = Math.min(136, stageRect.width * 0.38);
-      const matRy = 42;
+      // Sculpted 3D Studio Ceramic/Clay Pedestal (replaces flat yellow oval)
+      const matRx = Math.min(118, stageRect.width * 0.38);
+      const matRy = 34;
+      const py = cy + 36;
+
+      // Soft warm floor bounce shadow beneath plinth
       sctx.save();
-      sctx.shadowColor = 'rgba(235, 179, 52, 0.34)';
-      sctx.shadowBlur = 22;
-      sctx.shadowOffsetY = 6;
-      const matGrad = sctx.createLinearGradient(cx, cy + 28 - matRy, cx, cy + 28 + matRy);
-      matGrad.addColorStop(0, '#f4c752');
-      matGrad.addColorStop(1, '#e4a725');
-      sctx.fillStyle = matGrad;
+      sctx.fillStyle = 'rgba(182, 102, 54, 0.14)';
       sctx.beginPath();
-      sctx.ellipse(cx, cy + 28, matRx, matRy, 0, 0, Math.PI * 2);
+      sctx.ellipse(cx, py + 11, matRx * 1.02, matRy * 0.92, 0, 0, Math.PI * 2);
       sctx.fill();
+
+      // Plinth extruded ceramic bevel rim
+      const rimGrad = sctx.createLinearGradient(cx - matRx, py, cx + matRx, py + 14);
+      rimGrad.addColorStop(0, '#f3cfb4');
+      rimGrad.addColorStop(0.5, '#f9dfca');
+      rimGrad.addColorStop(1, '#e8bc9b');
+      sctx.fillStyle = rimGrad;
+      sctx.beginPath();
+      sctx.ellipse(cx, py + 6, matRx, matRy, 0, 0, Math.PI * 2);
+      sctx.fill();
+
+      // Plinth top porcelain surface
+      const topGrad = sctx.createRadialGradient(cx - 18, py - 10, 8, cx, py, matRx);
+      topGrad.addColorStop(0, '#fffdf9');
+      topGrad.addColorStop(0.65, '#fff1e4');
+      topGrad.addColorStop(1, '#f8d9be');
+      sctx.fillStyle = topGrad;
+      sctx.beginPath();
+      sctx.ellipse(cx, py, matRx, matRy, 0, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      sctx.lineWidth = 1.5;
+      sctx.stroke();
+
+      // Soft recessed tangerine ring accent on plinth
+      sctx.strokeStyle = 'rgba(239, 125, 59, 0.18)';
+      sctx.lineWidth = 1.2;
+      sctx.beginPath();
+      sctx.ellipse(cx, py, matRx * 0.82, matRy * 0.78, 0, 0, Math.PI * 2);
+      sctx.stroke();
       sctx.restore();
 
-      // Subtle inner sunlit ellipse highlight on mat
-      sctx.fillStyle = 'rgba(255, 250, 228, 0.22)';
-      sctx.beginPath();
-      sctx.ellipse(cx - 10, cy + 20, matRx * 0.68, matRy * 0.56, 0, 0, Math.PI * 2);
-      sctx.fill();
-
-      // Determine current demo state on stage
       const prevStagePetX = stagePetX;
       let mode = 'idle';
       let actionProgress = 0;
       if (stageIsDragging) {
         mode = 'drag';
-        // Follow cursor smoothly underneath pointer as if pinched by the scruff!
-        const targetDragX = Math.max(-88, Math.min(88, stagePointerX - cx));
-        const targetDragY = Math.max(-34, Math.min(34, stagePointerY - cy + 16));
+        const targetDragX = Math.max(-72, Math.min(72, stagePointerX - cx));
+        const targetDragY = Math.max(-34, Math.min(24, stagePointerY - cy + 10));
         const df = 1 - Math.exp(-22 * dt);
         stagePetX += (targetDragX - stagePetX) * df;
         stagePetY += (targetDragY - stagePetY) * df;
@@ -1023,14 +1062,19 @@
         mode = forcedStageMode;
         if (mode === 'click') {
           actionProgress = (nowMs % 580) / 580;
+        } else if (mode === 'special') {
+          const def = window.MeowInteractions
+            ? window.MeowInteractions.getSpecialInteraction(pet.id, pet.archetype)
+            : null;
+          const cycleMs = Math.round(((def && def.duration) || 1) * 1000) + 450;
+          actionProgress = Math.min(1, (nowMs % cycleMs) / (((def && def.duration) || 1) * 1000));
         } else if (mode === 'volume') {
           actionProgress = (nowMs % 820) / 820;
         } else if (mode === 'scroll') {
           stageRollAngle += dt * 7.5;
         } else if (mode === 'move') {
-          // Walk playfully back and forth across the yellow mat during Move preview!
           const pace = Math.sin(tSec * 2.4);
-          const nextX = pace * 44;
+          const nextX = pace * 40;
           const dxPace = nextX - stagePetX;
           if (Math.abs(dxPace) > 0.2) {
             const nf = dxPace < 0 ? 1 : -1;
@@ -1043,23 +1087,22 @@
       } else {
         if (forcedStageMode) {
           forcedStageMode = null;
-          document.querySelectorAll('.state-tile.active').forEach((el) => el.classList.remove('active'));
+          buildStagePreviewRow();
         }
-        // Oscillation-free radial chase inside the yellow mat when hovering
         if (stageHovering) {
-          const relCursorX = Math.max(-92, Math.min(92, stagePointerX - cx));
-          const relCursorY = Math.max(-36, Math.min(34, stagePointerY - cy));
+          const relCursorX = Math.max(-76, Math.min(76, stagePointerX - cx));
+          const relCursorY = Math.max(-34, Math.min(26, stagePointerY - cy));
           const toX = relCursorX - stagePetX;
           const toY = relCursorY - stagePetY;
           const dist = Math.hypot(toX, toY);
-          const stopR = 38;
+          const stopR = 36;
           if (dist > stopR) {
             const excess = dist - stopR;
             const step = Math.min(excess, Math.max(90, excess * 6.5) * dt);
             const sxStep = (toX / dist) * step;
             const syStep = (toY / dist) * step;
-            stagePetX = Math.max(-72, Math.min(72, stagePetX + sxStep));
-            stagePetY = Math.max(-24, Math.min(24, stagePetY + syStep));
+            stagePetX = Math.max(-62, Math.min(62, stagePetX + sxStep));
+            stagePetY = Math.max(-20, Math.min(20, stagePetY + syStep));
             if (Math.abs(sxStep) > 0.35) {
               const nf = sxStep < 0 ? 1 : -1;
               if (nf !== stageFacing) { stageFacing = nf; stageTurnBounce = 1.0; }
@@ -1092,7 +1135,6 @@
         }
       }
 
-      // Sync claymation springs, 3D turntable flip, pose crossfade, and drag pendulum on stage!
       const newStageVx = (stagePetX - prevStagePetX) / dt;
       const stageAx = (newStageVx - stagePetVx) / dt;
       stagePetVx = newStageVx;
@@ -1117,11 +1159,11 @@
         stageVisualFacing = Math.abs(stepF) >= Math.abs(diff) ? stageFacing : stageVisualFacing + stepF;
       }
 
-      const bendTarget = Math.max(-5.5, Math.min(5.5, (-stageAx * stageFacing) * 0.0012 + (-stagePetVx * stageFacing) * 0.008));
+      const bendTarget = Math.max(-5.5, Math.min(5.5, -stageAx * stageFacing * 0.0012 + -stagePetVx * stageFacing * 0.008));
       stageBodyBendVelX += ((bendTarget - stageBodyBendX) * 155 - stageBodyBendVelX * 14.5) * dt;
       stageBodyBendX += stageBodyBendVelX * dt;
 
-      const swingTarget = mode === 'drag' ? Math.max(-0.42, Math.min(0.42, (stagePetVx * stageFacing) * 0.0012)) : 0;
+      const swingTarget = mode === 'drag' ? Math.max(-0.42, Math.min(0.42, stagePetVx * stageFacing * 0.0012)) : 0;
       stageDragSwingVel += ((swingTarget - stageDragSwing) * 130 - stageDragSwingVel * 11.5) * dt;
       stageDragSwing += stageDragSwingVel * dt;
 
@@ -1132,9 +1174,13 @@
       stagePropSpinVel *= Math.pow(0.03, dt);
 
       const petDrawX = cx + stagePetX;
-      const petDrawY = cy - 10 + stagePetY;
-      const markerX = stageHovering ? stagePointerX : cx - 50;
-      const markerY = stageHovering ? stagePointerY : cy + 32;
+      const petDrawY = cy - 4 + stagePetY;
+      const specialDef =
+        mode === 'special' && window.MeowInteractions
+          ? window.MeowInteractions.getSpecialInteraction(pet.id, pet.archetype)
+          : null;
+      const markerX = specialDef ? petDrawX - stageFacing * 56 : stageHovering ? stagePointerX : cx - 56;
+      const markerY = specialDef ? petDrawY + 20 : stageHovering ? stagePointerY : cy + 32;
 
       const lookDx = markerX - petDrawX;
       const lookDy = markerY - petDrawY;
@@ -1164,7 +1210,13 @@
         lookX: (lookDx / lookDist) * stageFacing,
         lookY: lookDy / lookDist,
         actionProgress,
-        volumeKind: stageVolumeKind
+        volumeKind: stageVolumeKind,
+        specialActive: mode === 'special',
+        specialKind: specialDef ? specialDef.kind : null,
+        specialMotion: specialDef ? specialDef.motion : null,
+        specialEffect: specialDef ? specialDef.effect : null,
+        specialPose: specialDef ? specialDef.pose : null,
+        specialProgress: mode === 'special' ? actionProgress : 0
       };
 
       const drawStageMarker = () => {
@@ -1172,8 +1224,9 @@
         renderClickMarker(sctx, markerX, markerY, {
           pointerMode: settings.pointerMode,
           pointerTheme: pet.pointerTheme || 'yarn',
+          petId: pet.id,
           pointerColor: settings.pointerColor,
-          pointerSize: (settings.pointerSize || 1) * 1.15,
+          pointerSize: (settings.pointerSize || 1) * 1.18,
           clickPulse: stageClickPulse,
           propSpin: stagePropSpin,
           propWiggle: stagePropWiggle,
@@ -1183,18 +1236,22 @@
       };
 
       const drawStageInteraction = () => {
-        if (settings.pointerMode !== 'themed') return;
+        if (settings.pointerMode !== 'themed' && mode !== 'special') return;
         renderPropInteraction(sctx, petDrawX, petDrawY, markerX, markerY, {
           pointerMode: settings.pointerMode,
           pointerTheme: pet.pointerTheme || 'yarn',
+          petId: pet.id,
           pointerColor: settings.pointerColor,
-          pointerSize: (settings.pointerSize || 1) * 1.15,
-          petScale: Math.max(0.75, Math.min(1.28, settings.scale || 1)) * 1.52,
+          pointerSize: (settings.pointerSize || 1) * 1.18,
+          petScale: Math.max(0.75, Math.min(1.24, settings.scale || 1)) * 1.56,
           mode,
           facing: stageFacing,
           time: tSec,
           propInteractActive: stagePropTimer > 0,
-          propInteractProgress: stagePropTimer > 0 ? 1 - stagePropTimer / 0.62 : 0
+          propInteractProgress: stagePropTimer > 0 ? 1 - stagePropTimer / 0.62 : 0,
+          specialActive: mode === 'special',
+          specialEffect: specialDef ? specialDef.effect : null,
+          specialProgress: mode === 'special' ? actionProgress : 0
         });
       };
 
@@ -1205,8 +1262,8 @@
           petDrawY,
           pet,
           Object.assign({}, baseStyle, {
-            scale: Math.max(0.75, Math.min(1.28, settings.scale || 1)),
-            renderScale: 1.52,
+            scale: Math.max(0.75, Math.min(1.24, settings.scale || 1)),
+            renderScale: 1.56,
             drawGroundShadow: true
           }),
           stageState,
@@ -1225,8 +1282,9 @@
       }
     }
 
-    // 2. Render 6 live state preview thumbnails
+    // 2. Helper to render mini animated previews (used by Actions View 9 cards & All States Modal)
     const renderMiniState = (canvas, mode, renderScale) => {
+      if (!canvas) return;
       const cctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
@@ -1239,21 +1297,35 @@
       }
 
       const isPlay = mode === 'play';
+      const isSpecial = mode === 'special';
+      const specialDef =
+        isSpecial && window.MeowInteractions
+          ? window.MeowInteractions.getSpecialInteraction(pet.id, pet.archetype)
+          : null;
       const cycle = (tSec * 1.15) % 1;
+      const specialCycle = specialDef
+        ? Math.min(1, ((tSec * 1000) % (specialDef.duration * 1000 + 450)) / (specialDef.duration * 1000))
+        : cycle;
       const miniState = {
         mode: isPlay ? 'click' : mode,
         time: tSec,
         walkPhase: tSec * 8.6,
         rollAngle: tSec * 6.0,
         facing: 1,
-        lookX: isPlay ? -0.4 : -0.25,
-        lookY: isPlay ? 0.15 : 0,
-        actionProgress: isPlay ? cycle : (tSec * 1.35) % 1,
-        volumeKind: 'up'
+        lookX: isPlay || isSpecial ? -0.4 : -0.25,
+        lookY: isPlay || isSpecial ? 0.15 : 0,
+        actionProgress: isSpecial ? specialCycle : isPlay ? cycle : (tSec * 1.35) % 1,
+        volumeKind: 'up',
+        specialActive: isSpecial,
+        specialKind: specialDef ? specialDef.kind : null,
+        specialMotion: specialDef ? specialDef.motion : null,
+        specialEffect: specialDef ? specialDef.effect : null,
+        specialPose: specialDef ? specialDef.pose : null,
+        specialProgress: isSpecial ? specialCycle : 0
       };
 
-      const petX = isPlay ? w * 0.62 : w / 2;
-      const petY = h * 0.57;
+      const petX = isPlay || isSpecial ? w * 0.62 : w / 2;
+      const petY = h * 0.56;
       renderPetSticker(
         cctx,
         petX,
@@ -1261,33 +1333,38 @@
         pet,
         Object.assign({}, baseStyle, {
           scale: 1,
-          renderScale: isPlay ? renderScale * 0.94 : renderScale,
+          renderScale: isPlay || isSpecial ? renderScale * 0.92 : renderScale,
           drawGroundShadow: true
         }),
         miniState,
         buf
       );
 
-      if (isPlay) {
+      if (isPlay || isSpecial) {
         const propX = w * 0.25;
         const propY = h * 0.66;
         renderPropInteraction(cctx, petX, petY, propX, propY, {
           pointerMode: 'themed',
           pointerTheme: pet.pointerTheme || 'yarn',
+          petId: pet.id,
           pointerColor: settings.pointerColor,
-          pointerSize: 1.12,
-          petScale: renderScale * 0.94,
-          mode: 'click',
+          pointerSize: 1.05,
+          petScale: renderScale * 0.92,
+          mode: isSpecial ? 'special' : 'click',
           facing: 1,
           time: tSec,
           propInteractActive: true,
-          propInteractProgress: cycle
+          propInteractProgress: cycle,
+          specialActive: isSpecial,
+          specialEffect: specialDef ? specialDef.effect : null,
+          specialProgress: isSpecial ? specialCycle : 0
         });
         renderClickMarker(cctx, propX, propY, {
           pointerMode: 'themed',
           pointerTheme: pet.pointerTheme || 'yarn',
+          petId: pet.id,
           pointerColor: settings.pointerColor,
-          pointerSize: 1.18,
+          pointerSize: 1.1,
           clickPulse: Math.max(0, 1 - cycle * 1.5),
           propSpin: -cycle * 6,
           propWiggle: Math.sin(cycle * Math.PI),
@@ -1297,13 +1374,15 @@
       }
     };
 
-    document.querySelectorAll('.state-tile').forEach((tile) => {
-      renderMiniState(tile.querySelector('canvas'), tile.dataset.stateMode, 0.96);
-    });
+    if (activeView === 'actions') {
+      document.querySelectorAll('.action-bento-card').forEach((card) => {
+        renderMiniState(card.querySelector('canvas'), card.dataset.actionCard, 0.92);
+      });
+    }
 
     if (isAllStatesOpen) {
       document.querySelectorAll('.modal-state-card').forEach((card) => {
-        renderMiniState(card.querySelector('canvas'), card.dataset.modalState, 1.24);
+        renderMiniState(card.querySelector('canvas'), card.dataset.modalState, 1.2);
       });
     }
 
@@ -1312,28 +1391,29 @@
 
   // ==================== WIRE EVENTS ====================
   function bindEvents() {
-    $('btnAnimalDrawer').addEventListener('click', () => setDrawer('animal'));
-    $('btnQuickMore').addEventListener('click', () => setDrawer('animal'));
+    document.querySelectorAll('#railNav .rail-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setView(btn.dataset.view));
+    });
+
     $('statusPill').addEventListener('click', () => patchSettings({ enabled: !settings.enabled }));
     $('stageToyChip').addEventListener('click', (e) => {
       e.stopPropagation();
-      triggerStagePreview('click');
+      triggerStagePreview('special');
     });
-    $('btnSettings').addEventListener('click', () => setDrawer('settings'));
+    $('stageSpecialPill').addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerStagePreview('special');
+    });
+
     $('btnAllStates').addEventListener('click', () => setAllStatesModal(true));
     $('btnCloseModal').addEventListener('click', () => setAllStatesModal(false));
     $('allStatesModal').addEventListener('click', (e) => {
       if (e.target === $('allStatesModal')) setAllStatesModal(false);
     });
 
-    document.querySelectorAll('[data-close-drawer]').forEach((btn) => {
-      btn.addEventListener('click', () => setDrawer(null));
-    });
-
     $('btnLang').addEventListener('click', () => {
       patchSettings({ language: settings.language === 'zh' ? 'en' : 'zh' });
     });
-
     document.querySelectorAll('.lang-opt').forEach((btn) => {
       btn.addEventListener('click', () => patchSettings({ language: btn.dataset.lang }));
     });
@@ -1343,47 +1423,18 @@
     $('btnQuit').addEventListener('click', () => window.meowAPI && window.meowAPI.quitApp());
     $('btnRestoreCursor').addEventListener('click', () => {
       if (window.meowAPI) window.meowAPI.restoreCursor();
-      showToast(settings.language === 'zh' ? '已恢复系统原生指针' : 'System cursor restored');
+      showToast(isZh() ? '已恢复系统原生指针' : 'System cursor restored');
     });
 
     // Master & appearance toggles
     $('toggleMaster').addEventListener('change', (e) => patchSettings({ enabled: e.target.checked }));
-    $('toggleShading').addEventListener('change', (e) => {
-      patchSettings({ shading: e.target.checked });
-      renderAnimalGrid();
-    });
-    $('toggleOutline').addEventListener('change', (e) => {
-      patchSettings({ outlineEnabled: e.target.checked });
-      renderAnimalGrid();
-    });
+    $('toggleShading').addEventListener('change', (e) => patchSettings({ shading: e.target.checked }));
+    $('toggleOutline').addEventListener('change', (e) => patchSettings({ outlineEnabled: e.target.checked }));
     $('rangeOutlineWidth').addEventListener('input', (e) => {
       patchSettings({ outlineWidth: Number(e.target.value) / 10 });
     });
-    $('rangeOutlineWidth').addEventListener('change', () => {
-      renderAnimalGrid();
-    });
     $('rangeScale').addEventListener('input', (e) => {
       patchSettings({ scale: Number(e.target.value) / 100 });
-    });
-
-    // Settings drawer tabs
-    document.querySelectorAll('#artStyleTabs [data-art-style]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        patchSettings({ artStyle: btn.dataset.artStyle });
-        renderAnimalGrid();
-        renderQuickDock();
-        drawAvatarBadge();
-      });
-    });
-
-    document.querySelectorAll('#settingsTabs .seg-tab').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('#settingsTabs .seg-tab').forEach((tEl) => tEl.classList.remove('active'));
-        document.querySelectorAll('.tab-pane').forEach((pEl) => pEl.classList.remove('active'));
-        tab.classList.add('active');
-        const map = { cursor: 'paneCursor', actions: 'paneActions', general: 'paneGeneral' };
-        $(map[tab.dataset.tab]).classList.add('active');
-      });
     });
 
     // Cursor settings
@@ -1392,7 +1443,6 @@
     $('toggleShowInScreenshots').addEventListener('change', (e) =>
       patchSettings({ showInScreenshots: e.target.checked })
     );
-
     document.querySelectorAll('.pointer-card').forEach((card) => {
       card.addEventListener('click', () => patchSettings({ pointerMode: card.dataset.mode }));
     });
@@ -1445,7 +1495,6 @@
 
       const parts = [];
       if (e.ctrlKey) parts.push('Control');
-      if (window.meowAPI?.mac && e.metaKey) parts.push('Command');
       if (e.altKey) parts.push('Alt');
       if (e.shiftKey) parts.push('Shift');
       const keyName = e.key.length === 1 ? e.key.toUpperCase() : e.key;
@@ -1458,7 +1507,7 @@
       patchSettings({ hotkey: accel });
     });
 
-    // File import / drag-and-drop (works on dropzone AND whole window!)
+    // File import / drag-and-drop
     $('btnAddFile').addEventListener('click', () => $('fileInput').click());
     $('btnExportFile').addEventListener('click', exportCurrentPet);
     $('fileInput').addEventListener('change', (e) => {
@@ -1489,17 +1538,17 @@
   }
 
   // ==================== BOOTSTRAP ====================
-  drawBrandIcon();
-  buildStatesStrip();
+  buildStagePreviewRow();
   setupStageInteractions();
   bindEvents();
+  syncUI();
 
-  // Preload all 112 high-res 3D clay sprites and refresh static thumbnails seamlessly once decoded
   if (window.MeowRenderer && window.MeowRenderer.onSpriteLoaded) {
     window.MeowRenderer.onSpriteLoaded(() => {
-      drawAvatarBadge();
-      renderQuickDock();
-      if (activeDrawer === 'animal') renderAnimalGrid();
+      const pet = getPetById(settings.animalId, settings.customPets);
+      drawStageToyChipIcon(pet);
+      drawThemedPointerPreviewIcon(pet);
+      if (activeView === 'pets') renderAnimalGrid();
     });
     window.MeowRenderer.preloadAllSprites();
   }
@@ -1508,22 +1557,26 @@
     window.meowAPI.getSettings().then((loaded) => {
       if (loaded) {
         settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
-        const pet = getPetById(settings.animalId, settings.customPets);
-        if (pet && pet.category) activeCategory = pet.category;
+        settings.actions = Object.assign({}, DEFAULT_SETTINGS.actions, loaded.actions);
+        settings.specialActions = Object.assign({}, DEFAULT_SETTINGS.specialActions, loaded.specialActions);
       }
       syncUI();
-      renderAnimalGrid();
-      renderColorPresets();
     });
 
     window.meowAPI.onSettingsUpdated((next) => {
       settings = Object.assign({}, DEFAULT_SETTINGS, next);
+      settings.actions = Object.assign({}, DEFAULT_SETTINGS.actions, next && next.actions);
+      settings.specialActions = Object.assign({}, DEFAULT_SETTINGS.specialActions, next && next.specialActions);
       syncUI();
     });
+
+    if (window.meowAPI.onPermissionNeeded) {
+      window.meowAPI.onPermissionNeeded(() => {
+        showToast(t().macAccessibilityHint || 'Grant Accessibility permission in System Settings');
+      });
+    }
   } else {
     syncUI();
-    renderAnimalGrid();
-    renderColorPresets();
   }
 
   requestAnimationFrame(renderFrame);

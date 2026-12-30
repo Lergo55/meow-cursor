@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('meowAPI', {
-  mac: process.platform === 'darwin',
+  platform: process.platform,
   getSettings: () => ipcRenderer.invoke('settings:get'),
   updateSettings: (partial) => ipcRenderer.invoke('settings:update', partial),
   onSettingsUpdated: (cb) => {
@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld('meowAPI', {
     ipcRenderer.on('hook:event', handler);
     return () => ipcRenderer.removeListener('hook:event', handler);
   },
+  onPermissionNeeded: (cb) => {
+    const handler = (_event, kind) => cb(kind);
+    ipcRenderer.on('system:permissionNeeded', handler);
+    return () => ipcRenderer.removeListener('system:permissionNeeded', handler);
+  },
+  openAccessibilitySettings: () => ipcRenderer.send('system:openAccessibility'),
   minimizeWindow: () => ipcRenderer.send('window:minimize'),
   hideWindow: () => ipcRenderer.send('window:hide'),
   quitApp: () => ipcRenderer.send('app:quit'),

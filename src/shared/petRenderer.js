@@ -3152,6 +3152,79 @@
     } else if (mode === 'drag') {
       ctx.rotate((state.dragTilt || 0) + Math.sin(t * 8) * 0.06);
       ctx.scale(0.88, 1.14);
+    } else if (mode === 'special') {
+      // Signature interaction particles bursting toward the cursor (front = -x)
+      const p = clamp01(state.specialProgress != null ? state.specialProgress : state.actionProgress || 0.4);
+      const fade = Math.sin(p * Math.PI);
+      const effect = state.specialEffect || 'pawStars';
+      const conf = {
+        pawStars: ['star', '#f2be3a'], motionStars: ['star', '#f5c23b'],
+        hearts: ['heart', '#f46d86'], musicNotes: ['note', '#e5a41e'],
+        fishSplash: ['drop', '#69b4e6'], droplets: ['drop', '#55bdf2'],
+        bubbles: ['bubble', '#9ed2f7'], snowPuffs: ['snow', '#ffffff'],
+        seeds: ['seed', '#f3d078'], carrotCrumbs: ['seed', '#f28b29'],
+        bambooLeaves: ['leaf', '#52b85b'], ripples: ['ripple', '#55bdf2'],
+        silkThread: ['star', '#82e6d4'], webNet: ['star', '#c7d2f0']
+      }[effect] || ['star', '#f2be3a'];
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, fade);
+      if (conf[0] === 'ripple') {
+        ctx.strokeStyle = conf[1];
+        ctx.lineWidth = 2.2;
+        for (let i = 0; i < 3; i++) {
+          const rr = 10 + ((p * 1.4 + i * 0.33) % 1) * 22;
+          ctx.globalAlpha = Math.max(0, fade) * (1 - ((p * 1.4 + i * 0.33) % 1));
+          ctx.beginPath();
+          ctx.ellipse(-6 * facing, 29, rr, rr * 0.3, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        for (let i = 0; i < 6; i++) {
+          const a = -2.7 + i * 0.42 + Math.sin(i * 2.3) * 0.15;
+          const r = 14 + p * 26 + (i % 3) * 4;
+          const px = -14 * facing + Math.cos(a) * r * facing;
+          const py = -6 + Math.sin(a) * r * 0.72 - p * 8;
+          const sz = (4.6 - (i % 3) * 0.7) * (0.7 + fade * 0.5);
+          if (conf[0] === 'heart') drawTinyHeart(ctx, px, py, sz, conf[1]);
+          else if (conf[0] === 'star') drawStar4(ctx, px, py, sz, conf[1], '#ffffff');
+          else if (conf[0] === 'note') {
+            ctx.font = `800 ${Math.round(sz * 3)}px "Segoe UI", system-ui, sans-serif`;
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#ffffff';
+            ctx.fillStyle = conf[1];
+            const glyph = i % 2 ? '♫' : '♪';
+            ctx.strokeText(glyph, px, py);
+            ctx.fillText(glyph, px, py);
+          } else if (conf[0] === 'leaf') {
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(a + p * 3);
+            ctx.fillStyle = conf[1];
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, sz * 1.25, sz * 0.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fill();
+            ctx.restore();
+          } else {
+            ctx.beginPath();
+            ctx.arc(px, py, conf[0] === 'snow' ? sz * 0.95 : sz * 0.62, 0, Math.PI * 2);
+            ctx.fillStyle = conf[1];
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fill();
+            if (conf[0] === 'bubble') {
+              ctx.beginPath();
+              ctx.arc(px - sz * 0.2, py - sz * 0.2, sz * 0.18, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(255,255,255,0.9)';
+              ctx.fill();
+            }
+          }
+        }
+      }
+      ctx.restore();
     } else if (mode === 'volume') {
       const jump = Math.sin(Math.min(1, state.actionProgress || 0.4) * Math.PI);
       ctx.translate(0, -jump * 17);
@@ -3356,6 +3429,12 @@
     const wp = (state && state.walkPhase) || 0;
     const wb = state && state.walkBlend != null ? state.walkBlend : mode === 'move' ? 1 : 0;
     if (mode === 'drag') return 12;
+    if (mode === 'special') {
+      const p = clamp01(state.specialProgress != null ? state.specialProgress : 0.4);
+      const bell = Math.sin(p * Math.PI);
+      const jumpy = { jumpArc: 30, snowDive: 30, pounce: 16, chase: 8, kick: 12, stand: 10, roll: 7 };
+      return (jumpy[state.specialMotion] || 3) * bell;
+    }
     if (mode === 'volume') {
       const p = clamp01(state.actionProgress || 0.4);
       if (p < 0.14 || p > 0.86) return 0;
@@ -3376,8 +3455,34 @@
   let spriteBaseUrl = '../assets/sprites';
   const spriteCache = new Map();
   const bakedStickerCache = new Map();
+  const bakedPropCache = new Map();
   const spriteLoadedListeners = new Set();
   const SPRITE_MODES = [
+    'idle', 'move', 'click', 'drag', 'scroll', 'shake', 'rest',
+    'walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'walk6', 'walk7', 'walk8', 'prop'
+  ];
+  const BUILTIN_SPRITE_IDS = new Set([
+    'shorthair', 'tabby', 'calico', 'siamese',
+    'corgi', 'shiba', 'dalmatian', 'jumping_spider',
+    'tarantula', 'hamster', 'bunny', 'duck',
+    'red_panda', 'fox', 'crab', 'capybara',
+    'hedgehog', 'panda', 'tiger', 'penguin',
+    'frog', 'owl'
+  ]);
+  const BUILTIN_PRESET_VARIANTS = new Set([
+    'shorthair/tuxedo', 'shorthair/grey', 'shorthair/white',
+    'tabby/silver', 'tabby/peach',
+    'calico/dilute', 'siamese/lilac',
+    'corgi/tricolor', 'shiba/blacktan', 'shiba/cream', 'dalmatian/liver',
+    'jumping_spider/peach', 'jumping_spider/berry',
+    'tarantula/redknee', 'tarantula/cobalt',
+    'hamster/pudding', 'hamster/cinnamon',
+    'bunny/cocoa', 'bunny/lavender', 'duck/white', 'hedgehog/cream',
+    'red_panda/autumn', 'fox/arctic', 'fox/fennec',
+    'crab/blue', 'crab/gold', 'capybara/latte',
+    'panda/brown', 'tiger/white', 'penguin/grey', 'frog/mint', 'owl/snowy'
+  ]);
+  const VARIANT_MODES = [
     'idle', 'move', 'click', 'drag', 'scroll', 'shake', 'rest',
     'walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'walk6', 'walk7', 'walk8'
   ];
@@ -3408,6 +3513,7 @@
       spriteBaseUrl = url.replace(/\/+$/, '');
       spriteCache.clear();
       bakedStickerCache.clear();
+      bakedPropCache.clear();
     }
   }
 
@@ -3417,9 +3523,32 @@
     return () => spriteLoadedListeners.delete(fn);
   }
 
-  function getClaySprite(petId, mode) {
+  function resolveVariantPresetId(pet, style) {
+    if (!pet || !pet.id) return null;
+    const explicit = style && style.presetId;
+    if (explicit && BUILTIN_PRESET_VARIANTS.has(pet.id + '/' + explicit)) {
+      return explicit;
+    }
+    if (style && style.primaryColor && Array.isArray(pet.presets)) {
+      const target = String(style.primaryColor).toLowerCase();
+      for (let i = 1; i < pet.presets.length; i++) {
+        const p = pet.presets[i];
+        if (p && p.primary && p.primary.toLowerCase() === target && BUILTIN_PRESET_VARIANTS.has(pet.id + '/' + p.id)) {
+          return p.id;
+        }
+      }
+    }
+    return null;
+  }
+
+  function getClaySprite(petId, mode, presetId) {
+    if (!petId || !BUILTIN_SPRITE_IDS.has(petId)) {
+      return { img: null, loaded: false, failed: true };
+    }
     const m = SPRITE_MODES.includes(mode) ? mode : 'idle';
-    const key = petId + '/' + m;
+    // Always use isolated root prop.png for cursor charms; use variant .webp for all 15 pet pose/walk frames
+    const useVariant = m !== 'prop' && presetId && BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId);
+    const key = useVariant ? `${petId}/${presetId}/${m}` : `${petId}/${m}`;
     let entry = spriteCache.get(key);
     if (!entry) {
       entry = { img: null, loaded: false, failed: false };
@@ -3432,7 +3561,9 @@
         img.onerror = () => {
           entry.failed = true;
         };
-        img.src = `${spriteBaseUrl}/${petId}/${m}.png`;
+        img.src = useVariant
+          ? `${spriteBaseUrl}/${petId}/${presetId}/${m}.webp`
+          : `${spriteBaseUrl}/${petId}/${m}.png`;
         entry.img = img;
       } else {
         entry.failed = true;
@@ -3442,18 +3573,19 @@
     return entry;
   }
 
-  // Pre-bake crisp white die-cut outline + soft studio drop shadow ONCE per (sprite, outlineWidth) -> 40x faster rendering!
-  function getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth) {
-    const entry = getClaySprite(petId, spriteMode);
+  // Pre-bake crisp white die-cut outline + soft studio drop shadow ONCE per (sprite, presetId, outlineWidth) -> 40x faster rendering!
+  function getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth, presetId) {
+    const useVariant = spriteMode !== 'prop' && presetId && BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId);
+    const entry = getClaySprite(petId, spriteMode, useVariant ? presetId : null);
     if (!entry.loaded || !entry.img) return null;
 
     const ow = outlineEnabled ? Math.round(Math.max(0, outlineWidth) * 2) / 2 : 0;
-    const cacheKey = `${petId}/${spriteMode}|${ow}`;
+    const cacheKey = useVariant ? `${petId}/${presetId}/${spriteMode}|${ow}` : `${petId}/${spriteMode}|${ow}`;
     const cached = bakedStickerCache.get(cacheKey);
     if (cached) return cached;
 
-    // Cap cache size cleanly so memory stays tiny even if user scrubs outline slider
-    if (bakedStickerCache.size > 420) {
+    // Cap cache size cleanly so memory stays tiny even across 54 color variants
+    if (bakedStickerCache.size > 680) {
       const firstKey = bakedStickerCache.keys().next().value;
       if (firstKey) bakedStickerCache.delete(firstKey);
     }
@@ -3511,16 +3643,237 @@
     return out;
   }
 
+  // Pre-bake exact-silhouette white die-cut sticker border + soft shadow ONCE per prop.png (zero per-frame outline loops!)
+  const PROP_BAKE_SRC = 112;
+  const PROP_BAKE_PAD = 24;
+  const PROP_BAKE_DIM = PROP_BAKE_SRC + PROP_BAKE_PAD * 2; // 160x160
+  let propScratchMask = null;
+  let propScratchBorder = null;
+
+  function getBakedPropSticker(petId) {
+    if (!petId) return null;
+    const entry = getClaySprite(petId, 'prop');
+    if (!entry.loaded || !entry.img) return null;
+
+    const cached = bakedPropCache.get(petId);
+    if (cached) return cached;
+
+    if (!propScratchMask) {
+      propScratchMask = document.createElement('canvas');
+      propScratchMask.width = PROP_BAKE_DIM;
+      propScratchMask.height = PROP_BAKE_DIM;
+      propScratchBorder = document.createElement('canvas');
+      propScratchBorder.width = PROP_BAKE_DIM;
+      propScratchBorder.height = PROP_BAKE_DIM;
+    }
+
+    const mctx = propScratchMask.getContext('2d');
+    mctx.clearRect(0, 0, PROP_BAKE_DIM, PROP_BAKE_DIM);
+    mctx.globalCompositeOperation = 'source-over';
+    mctx.drawImage(entry.img, PROP_BAKE_PAD, PROP_BAKE_PAD, PROP_BAKE_SRC, PROP_BAKE_SRC);
+    mctx.drawImage(entry.img, PROP_BAKE_PAD, PROP_BAKE_PAD, PROP_BAKE_SRC, PROP_BAKE_SRC);
+    mctx.globalCompositeOperation = 'source-in';
+    mctx.fillStyle = '#ffffff';
+    mctx.fillRect(0, 0, PROP_BAKE_DIM, PROP_BAKE_DIM);
+    mctx.globalCompositeOperation = 'source-over';
+
+    const r = 7.6; // Crisp ~2.4px die-cut vinyl border at 36px logical draw size
+    const bctx = propScratchBorder.getContext('2d');
+    bctx.clearRect(0, 0, PROP_BAKE_DIM, PROP_BAKE_DIM);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI * 2) / 8;
+      bctx.drawImage(propScratchMask, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5);
+    }
+    for (let i = 0; i < 18; i++) {
+      const a = (i * Math.PI * 2) / 18;
+      bctx.drawImage(propScratchMask, Math.cos(a) * r, Math.sin(a) * r);
+    }
+
+    const out = document.createElement('canvas');
+    out.width = PROP_BAKE_DIM;
+    out.height = PROP_BAKE_DIM;
+    const octx = out.getContext('2d');
+    octx.save();
+    octx.shadowColor = 'rgba(20, 18, 26, 0.28)';
+    octx.shadowBlur = 11;
+    octx.shadowOffsetX = 0;
+    octx.shadowOffsetY = 4.5;
+    octx.drawImage(propScratchBorder, 0, 0);
+    octx.restore();
+    octx.drawImage(propScratchBorder, 0, 0);
+    octx.drawImage(entry.img, PROP_BAKE_PAD, PROP_BAKE_PAD, PROP_BAKE_SRC, PROP_BAKE_SRC);
+
+    bakedPropCache.set(petId, out);
+    return out;
+  }
+
+  function preloadPresetSprites(petId, presetId) {
+    if (!petId || !presetId || !BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId)) return;
+    for (let j = 0; j < VARIANT_MODES.length; j++) {
+      getClaySprite(petId, VARIANT_MODES[j], presetId);
+    }
+  }
+
   function preloadAllSprites() {
     const pets = (globalScope.MeowPets && globalScope.MeowPets.BUILTIN_PETS) || [];
     for (let i = 0; i < pets.length; i++) {
       const id = pets[i].id;
       if (!id) continue;
-      // Preload idle + all 6 action poses + all 8 running frames
+      // Preload default idle + 6 action poses + 8 running frames + prop.png
       for (let j = 0; j < SPRITE_MODES.length; j++) {
-        getClaySprite(id, SPRITE_MODES[j]);
+        getClaySprite(id, SPRITE_MODES[j], null);
       }
     }
+  }
+
+  // Exaggerated signature-interaction deformation. Local space: front = -x,
+  // feet anchored at floorY. Reuses the existing pose sprite underneath.
+  function applySpecialTransform(ctx, state) {
+    const t = state.time || 0;
+    const p = clamp01(state.specialProgress != null ? state.specialProgress : state.actionProgress || 0.4);
+    const bell = Math.sin(p * Math.PI);
+    const floorY = 31;
+    let dx = 0;
+    let dy = 0;
+    let rot = 0;
+    let sx = 1;
+    let sy = 1;
+    switch (state.specialMotion) {
+      case 'pounce': {
+        const crouch = p < 0.3 ? Math.sin((p / 0.3) * Math.PI) : 0;
+        const leap = p >= 0.3 ? Math.sin(((p - 0.3) / 0.7) * Math.PI) : 0;
+        const land = p > 0.82 ? Math.sin(((p - 0.82) / 0.18) * Math.PI) : 0;
+        dx = -19 * leap;
+        dy = -17 * leap + 3 * crouch;
+        rot = -0.3 * leap + Math.sin(t * 38) * 0.04 * crouch;
+        sx = 1 + 0.15 * crouch + 0.1 * leap + 0.2 * land;
+        sy = 1 - 0.2 * crouch + 0.07 * leap - 0.22 * land;
+        break;
+      }
+      case 'roll':
+        // Pivot cleanly around the curled ball center (y=6) so Tabby tumbles smoothly along the floor!
+        ctx.translate(-15 * bell, 6 - 7 * bell);
+        ctx.rotate(-p * Math.PI * 2);
+        ctx.scale(1 + 0.08 * bell, 1 - 0.08 * bell);
+        return 'center';
+      case 'swat': {
+        const a = Math.max(0, Math.sin(p * Math.PI * 2));
+        dx = -14 * a;
+        dy = -5 * a;
+        rot = -0.24 * a;
+        sx = 1 + 0.13 * a;
+        sy = 1 - 0.07 * a;
+        break;
+      }
+      case 'nuzzle':
+        dx = -10 * bell + Math.sin(p * Math.PI * 3) * 3.5 * bell;
+        dy = 2 * bell;
+        rot = 0.18 * Math.sin(p * Math.PI * 3) * bell;
+        sx = 1 + 0.07 * bell;
+        sy = 1 - 0.06 * bell;
+        break;
+      case 'buttWiggle':
+        dx = 8 * bell;
+        dy = -4 * Math.abs(Math.sin(p * Math.PI * 4)) * bell;
+        rot = 0.32 * Math.sin(p * Math.PI * 4) * bell;
+        sx = 1 + 0.11 * bell;
+        sy = 1 - 0.05 * bell;
+        break;
+      case 'chase':
+        dx = -21 * bell;
+        dy = -8 * Math.abs(Math.sin(p * Math.PI * 3)) * bell;
+        rot = -0.2 * bell + Math.sin(t * 30) * 0.045 * bell;
+        sx = 1 + 0.21 * bell;
+        sy = 1 - 0.11 * bell;
+        break;
+      case 'jumpArc':
+        dx = -25 * bell;
+        dy = -31 * bell;
+        rot = -0.38 * bell;
+        sx = 1 - 0.09 * bell;
+        sy = 1 + 0.15 * bell;
+        break;
+      case 'webPull': {
+        const a = Math.max(0, Math.sin(p * Math.PI * 3)) * bell;
+        dx = 11 * a;
+        dy = 2 * a;
+        rot = 0.22 * a;
+        sx = 1 + 0.09 * a;
+        sy = 1 - 0.11 * a;
+        break;
+      }
+      case 'hug': {
+        const squeeze = 0.55 + 0.45 * Math.sin(p * Math.PI * 4);
+        dx = -9 * bell;
+        dy = 1.5 * bell;
+        rot = 0.09 * Math.sin(p * Math.PI * 2) * bell;
+        sx = 1 + 0.18 * bell * squeeze;
+        sy = 1 - 0.11 * bell;
+        break;
+      }
+      case 'kick':
+        dx = 17 * bell;
+        dy = -13 * bell;
+        rot = 0.4 * bell;
+        sx = 1 + 0.11 * bell;
+        sy = 1 + 0.09 * bell;
+        break;
+      case 'peck': {
+        const a = Math.pow(Math.max(0, Math.sin(p * Math.PI * 3)), 1.4);
+        dx = -12 * a;
+        dy = 6 * a;
+        rot = -0.36 * a;
+        sx = 1 + 0.06 * a;
+        sy = 1 - 0.09 * a;
+        break;
+      }
+      case 'stand': {
+        const flop = p > 0.8 ? Math.sin(((p - 0.8) / 0.2) * Math.PI) : 0;
+        dx = -5 * bell - 8 * flop;
+        dy = -11 * bell + 4 * flop;
+        rot = 0.16 * Math.sin(p * Math.PI * 2) * bell - 0.32 * flop;
+        sx = 1 - 0.11 * bell + 0.18 * flop;
+        sy = 1 + 0.26 * bell - 0.2 * flop;
+        break;
+      }
+      case 'snowDive': {
+        const dive = Math.sin(clamp01((p - 0.28) / 0.72) * Math.PI);
+        const land = p > 0.84 ? Math.sin(((p - 0.84) / 0.16) * Math.PI) : 0;
+        dx = -19 * bell;
+        dy = -32 * bell + 9 * dive;
+        rot = -0.98 * dive;
+        sx = 1 - 0.06 * bell + 0.22 * land;
+        sy = 1 + 0.13 * bell - 0.24 * land;
+        break;
+      }
+      case 'claw': {
+        const a = Math.max(0, Math.sin(p * Math.PI * 4));
+        dx = Math.sin(p * Math.PI * 4) * 7 * bell - 7 * bell;
+        dy = -5 * Math.abs(Math.sin(p * Math.PI * 4)) * bell;
+        rot = 0.14 * Math.sin(p * Math.PI * 4) * bell;
+        sx = 1 + 0.15 * a * bell;
+        sy = 1 - 0.11 * a * bell;
+        break;
+      }
+      case 'soak':
+        dx = -7 * bell + Math.sin(p * Math.PI * 2) * 2.5 * bell;
+        dy = 2.5 * Math.sin(p * Math.PI * 2) * bell;
+        rot = 0.08 * Math.sin(p * Math.PI * 2) * bell;
+        sx = 1 + 0.08 * bell;
+        sy = 1 - 0.07 * bell;
+        break;
+      default:
+        dx = -10 * bell;
+        dy = -8 * bell;
+        rot = -0.15 * bell;
+        sx = 1 + 0.1 * bell;
+        sy = 1 - 0.06 * bell;
+    }
+    ctx.translate(dx, floorY + dy);
+    ctx.rotate(rot);
+    ctx.scale(sx, sy);
+    ctx.translate(0, -floorY);
+    return 'floor';
   }
 
   function applyClayPoseTransform(ctx, state, mode) {
@@ -3531,6 +3884,10 @@
     const pop = state.posePop || 0;
     const bend = (state.bodyBendX || 0) * 0.012;
     const floorY = 31;
+
+    if (mode === 'special') {
+      return applySpecialTransform(ctx, state);
+    }
 
     if (mode === 'scroll') {
       ctx.translate(0, 6);
@@ -3639,8 +3996,8 @@
   }
 
   // Ultra-fast 1-drawImage() baked clay sticker renderer: 100% solid (ZERO double-eye ghosting!),
-  // locked 60-144fps continuous physics + centroid-stabilized 8-frame claymation gait!
-  function drawBakedClayMode(ctx, petId, mode, state, outlineEnabled, outlineWidth) {
+  // locked 60-144fps continuous physics + centroid-stabilized 8-frame claymation gait + 54 color variants!
+  function drawBakedClayMode(ctx, petId, mode, state, outlineEnabled, outlineWidth, presetId) {
     ctx.save();
     const anchor = applyClayPoseTransform(ctx, state, mode);
 
@@ -3648,14 +4005,18 @@
       const wf = (((state.walkPhase || 0) / (Math.PI / 4)) % 8 + 8) % 8;
       const idxA = Math.floor(wf);
 
-      const bakedA = getBakedClaySticker(petId, 'walk' + (idxA + 1), outlineEnabled, outlineWidth);
+      const bakedA =
+        getBakedClaySticker(petId, 'walk' + (idxA + 1), outlineEnabled, outlineWidth, presetId) ||
+        (presetId ? getBakedClaySticker(petId, 'walk' + (idxA + 1), outlineEnabled, outlineWidth, null) : null);
       if (bakedA) {
         blitBakedClayFrame(ctx, bakedA, anchor, 1);
         ctx.restore();
         return true;
       }
-      for (let k = 1; k <= 8; k++) getClaySprite(petId, 'walk' + k);
-      const mvBaked = getBakedClaySticker(petId, 'move', outlineEnabled, outlineWidth);
+      for (let k = 1; k <= 8; k++) getClaySprite(petId, 'walk' + k, presetId);
+      const mvBaked =
+        getBakedClaySticker(petId, 'move', outlineEnabled, outlineWidth, presetId) ||
+        (presetId ? getBakedClaySticker(petId, 'move', outlineEnabled, outlineWidth, null) : null);
       if (mvBaked) {
         blitBakedClayFrame(ctx, mvBaked, anchor, 1);
         ctx.restore();
@@ -3663,10 +4024,12 @@
       }
     }
 
-    const spriteMode = mode === 'volume' ? 'click' : mode;
+    const spriteMode = mode === 'volume' ? 'click' : mode === 'special' ? state.specialPose || 'click' : mode;
     const baked =
-      getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth) ||
-      getBakedClaySticker(petId, 'idle', outlineEnabled, outlineWidth);
+      getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth, presetId) ||
+      getBakedClaySticker(petId, 'idle', outlineEnabled, outlineWidth, presetId) ||
+      (presetId ? getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth, null) : null) ||
+      (presetId ? getBakedClaySticker(petId, 'idle', outlineEnabled, outlineWidth, null) : null);
     if (!baked) {
       ctx.restore();
       return false;
@@ -3682,10 +4045,16 @@
     const outlineEnabled = style.outlineEnabled !== false;
     const outlineWidth = Math.max(0, style.outlineWidth == null ? 3.5 : style.outlineWidth);
     const mode = state.mode || 'idle';
+    const presetId = resolveVariantPresetId(pet, style);
 
-    // Confirm at least the target or idle sprite is decoded before taking the fast path
-    const checkMode = mode === 'move' ? 'walk1' : mode === 'volume' ? 'click' : mode;
-    if (!getClaySprite(pet.id, checkMode).loaded && !getClaySprite(pet.id, 'idle').loaded) {
+    // Kick off variant decode & verify target or fallback default sprite is ready before taking fast path
+    const checkMode =
+      mode === 'move' ? 'walk1' : mode === 'volume' ? 'click' : mode === 'special' ? state.specialPose || 'click' : mode;
+    const primaryReady =
+      getClaySprite(pet.id, checkMode, presetId).loaded || getClaySprite(pet.id, 'idle', presetId).loaded;
+    const fallbackReady =
+      presetId && (getClaySprite(pet.id, checkMode, null).loaded || getClaySprite(pet.id, 'idle', null).loaded);
+    if (!primaryReady && !fallbackReady) {
       return false;
     }
 
@@ -3726,7 +4095,7 @@
     const spinStretchY = 1 + (1 - absVf) * 0.08;
     ctx.scale(signF * spinW * scale, spinStretchY * scale);
 
-    drawBakedClayMode(ctx, pet.id, mode, state, outlineEnabled, outlineWidth);
+    drawBakedClayMode(ctx, pet.id, mode, state, outlineEnabled, outlineWidth, presetId);
 
     ctx.restore();
     drawFloatingEffects(ctx, state, scale);
@@ -3735,43 +4104,57 @@
   }
 
   function drawPetRaw(ctx, pet, style, state) {
+    const isSpecial = state && state.mode === 'special';
+    const renderState = isSpecial
+      ? Object.assign({}, state, { mode: state.specialPose || 'click' })
+      : state;
+
+    ctx.save();
+    if (isSpecial) {
+      const spAnchor = applySpecialTransform(ctx, state);
+      // Cancel drawClayCurledBall's internal translate(0, 6) so vector roll spins cleanly around center!
+      if (spAnchor === 'center') ctx.translate(0, -6);
+    }
+
     if (pet.customImage && pet.imageDataUrl) {
-      drawCustomImagePet(ctx, pet, style, state);
+      drawCustomImagePet(ctx, pet, style, renderState);
+      ctx.restore();
       return;
     }
     switch (pet.archetype) {
       case 'spider':
-        drawClaySpider(ctx, pet, style, state);
+        drawClaySpider(ctx, pet, style, renderState);
         break;
       case 'hamster':
-        drawClayHamster(ctx, pet, style, state);
+        drawClayHamster(ctx, pet, style, renderState);
         break;
       case 'bunny':
-        drawClayBunny(ctx, pet, style, state);
+        drawClayBunny(ctx, pet, style, renderState);
         break;
       case 'duck':
-        drawClayDuck(ctx, pet, style, state);
+        drawClayDuck(ctx, pet, style, renderState);
         break;
       case 'crab':
-        drawClayCrab(ctx, pet, style, state);
+        drawClayCrab(ctx, pet, style, renderState);
         break;
       case 'capybara':
-        drawClayCapybara(ctx, pet, style, state);
+        drawClayCapybara(ctx, pet, style, renderState);
         break;
       case 'cat':
       case 'dog':
       case 'fox':
       case 'red_panda':
       default:
-        drawClayQuadruped(ctx, pet, style, state);
+        drawClayQuadruped(ctx, pet, style, renderState);
         break;
     }
+    ctx.restore();
   }
 
   // ==================== 3D STUDIO STICKER / FIGURINE COMPOSITOR ====================
   function renderPetSticker(ctx, x, y, pet, style, state, buffer) {
-    // 40x FAST-PATH for pre-baked 3D Claymation Sprites (zero per-frame 36-tap outline loop or shadowBlur!)
-    if (style.artStyle !== 'vector' && !pet.customImage && pet.id) {
+    // 40x FAST-PATH for pre-baked 3D Claymation Sprites (all 22 pets × 54 official 3D clay color presets!)
+    if (!pet.customImage && pet.id && BUILTIN_SPRITE_IDS.has(pet.id)) {
       if (renderBakedClayStickerFast(ctx, x, y, pet, style, state)) return;
     }
 
@@ -3781,7 +4164,8 @@
     const outlineWidth = Math.max(0, style.outlineWidth == null ? 3.5 : style.outlineWidth);
 
     const buf = buffer || renderPetSticker._defaultBuffer || (renderPetSticker._defaultBuffer = new StickerBuffer(256));
-    const needed = Math.ceil(168 * scale) + 44;
+    const baseExtent = state && state.mode === 'special' ? 240 : 168;
+    const needed = Math.ceil(baseExtent * scale) + 44;
     buf.ensureSize(needed);
 
     const bw = buf.size;
@@ -3797,6 +4181,7 @@
     const spinW = 0.66 + 0.34 * absVf;
     const spinStretchY = 1 + (1 - absVf) * 0.10;
     actx.scale(signF * spinW * scale, spinStretchY * scale);
+    if (state.mode === 'special') applySpecialTransform(actx, state);
     drawPetRaw(actx, pet, style, state);
     actx.restore();
 
@@ -4468,59 +4853,104 @@
     }
 
     if (mode === 'themed') {
-      // EXACT form-fitting die-cut white vinyl sticker outline (NO circular background!)
-      const pBuf =
-        renderClickMarker._propBuffer ||
-        (renderClickMarker._propBuffer = new StickerBuffer(112));
-      const dprScale = 2.4;
-      const bw = pBuf.size;
-      const half = bw / 2;
+      const theme = opts.pointerTheme || 'yarn';
+      const t = opts.time || 0;
+      const wp = opts.walkPhase || 0;
+      const wig = opts.propWiggle || 0;
+      const spin = opts.propSpin || 0;
 
-      const actx = pBuf.artCtx;
-      actx.clearRect(0, 0, bw, bw);
-      actx.save();
-      actx.translate(half, half);
-      actx.scale(dprScale, dprScale);
-      drawThemedPointerRaw(
-        actx,
-        opts.pointerTheme || 'yarn',
-        color,
-        opts.time || 0,
-        opts.walkPhase || 0,
-        opts.propSpin || 0,
-        opts.propWiggle || 0
-      );
-      actx.restore();
+      // FAST-PATH: pre-baked 3D polymer-clay prop.png sticker (1 drawImage, zero per-frame outline loop!)
+      const bakedProp = opts.petId ? getBakedPropSticker(opts.petId) : null;
+      if (bakedProp) {
+        const logicalSize = 36;
+        const drawDim = logicalSize * (PROP_BAKE_DIM / PROP_BAKE_SRC);
+        ctx.save();
+        if (theme === 'moon_bell' || theme === 'sapphire') {
+          // Hanging charm pendulum pivoted right from the top blue loop!
+          const swing = Math.sin(t * 3.8 + wp * 0.4) * 0.11 + Math.sin(t * 28) * 0.34 * wig;
+          ctx.translate(0, -14);
+          ctx.rotate(swing);
+          ctx.translate(0, 14);
+        } else if (theme === 'yarn' || theme === 'snowball') {
+          // Rolling pink wool yarn ball or frosty snowball
+          ctx.rotate(wp * 0.45 + spin);
+        } else if (theme === 'swim_ring' || theme === 'lotus_leaf') {
+          // Buoyant water bobbing float / lotus pad
+          ctx.translate(0, Math.sin(t * 3.6) * 1.4);
+          ctx.rotate(Math.sin(t * 2.8) * 0.08 + Math.sin(t * 22) * 0.24 * wig);
+        } else if (theme === 'star') {
+          // Twinkling night star charm
+          const pulse = 1 + Math.sin(t * 4.5) * 0.05 + Math.sin(t * 24) * 0.14 * wig;
+          ctx.scale(pulse, pulse);
+          ctx.rotate(Math.sin(t * 2.6) * 0.11 + Math.sin(t * 20) * 0.26 * wig);
+        } else if (theme === 'maple_leaf') {
+          // Breezy autumn leaf flutter
+          ctx.translate(Math.sin(t * 2.8) * 1.2, Math.cos(t * 3.2) * 1.0);
+          ctx.rotate(Math.sin(t * 3.2) * 0.12 + Math.sin(t * 20) * 0.28 * wig);
+        } else if (theme === 'gold_coin') {
+          // Tactile coin shimmer flip on click/wiggle
+          const flip = 1 - Math.abs(Math.sin(t * 18)) * 0.22 * wig;
+          ctx.scale(flip, 1);
+          ctx.rotate(Math.sin(t * 3.2) * 0.06);
+        } else if (theme === 'magnifier') {
+          // Curious inspector tilt
+          ctx.rotate(-0.08 + Math.sin(t * 3.0) * 0.08 + Math.sin(t * 24) * 0.22 * wig);
+        } else if (theme === 'onsen_towel') {
+          // Soft cushion squash on poke
+          const sq = Math.sin(t * 18) * 0.09 * wig;
+          ctx.scale(1 + sq, 1 - sq);
+        } else {
+          // Playful charm jiggle (fish_treat, heart_bread, red_scarf, bone, seed, carrot, bamboo, pearl)
+          ctx.rotate(Math.sin(t * 3.6 + wp * 0.35) * 0.07 + Math.sin(t * 26) * 0.26 * wig);
+        }
+        ctx.drawImage(bakedProp, -drawDim / 2, -drawDim / 2, drawDim, drawDim);
+        ctx.restore();
+      } else {
+        // Fallback procedural 3D clay prop while prop.png decodes (or for custom pets)
+        const pBuf =
+          renderClickMarker._propBuffer ||
+          (renderClickMarker._propBuffer = new StickerBuffer(112));
+        const dprScale = 2.4;
+        const bw = pBuf.size;
+        const half = bw / 2;
 
-      // Solidify exact prop silhouette into crisp white vinyl outline mask
-      const mctx = pBuf.maskCtx;
-      mctx.clearRect(0, 0, bw, bw);
-      mctx.globalCompositeOperation = 'source-over';
-      mctx.drawImage(pBuf.art, 0, 0);
-      mctx.drawImage(pBuf.art, 0, 0);
-      mctx.globalCompositeOperation = 'source-in';
-      mctx.fillStyle = '#ffffff';
-      mctx.fillRect(0, 0, bw, bw);
-      mctx.globalCompositeOperation = 'source-over';
+        const actx = pBuf.artCtx;
+        actx.clearRect(0, 0, bw, bw);
+        actx.save();
+        actx.translate(half, half);
+        actx.scale(dprScale, dprScale);
+        drawThemedPointerRaw(actx, theme, color, t, wp, spin, wig);
+        actx.restore();
 
-      const bctx = pBuf.borderCtx;
-      bctx.clearRect(0, 0, bw, bw);
-      const borderR = 2.4 * dprScale;
-      for (let i = 0; i < 16; i++) {
-        const a = (i * Math.PI * 2) / 16;
-        bctx.drawImage(pBuf.mask, Math.cos(a) * borderR, Math.sin(a) * borderR);
+        const mctx = pBuf.maskCtx;
+        mctx.clearRect(0, 0, bw, bw);
+        mctx.globalCompositeOperation = 'source-over';
+        mctx.drawImage(pBuf.art, 0, 0);
+        mctx.drawImage(pBuf.art, 0, 0);
+        mctx.globalCompositeOperation = 'source-in';
+        mctx.fillStyle = '#ffffff';
+        mctx.fillRect(0, 0, bw, bw);
+        mctx.globalCompositeOperation = 'source-over';
+
+        const bctx = pBuf.borderCtx;
+        bctx.clearRect(0, 0, bw, bw);
+        const borderR = 2.4 * dprScale;
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI * 2) / 16;
+          bctx.drawImage(pBuf.mask, Math.cos(a) * borderR, Math.sin(a) * borderR);
+        }
+
+        const drawDim = bw / dprScale;
+        ctx.save();
+        ctx.shadowColor = 'rgba(20, 18, 26, 0.28)';
+        ctx.shadowBlur = 4.2;
+        ctx.shadowOffsetY = 1.6;
+        ctx.drawImage(pBuf.border, -drawDim / 2, -drawDim / 2, drawDim, drawDim);
+        ctx.restore();
+
+        ctx.drawImage(pBuf.border, -drawDim / 2, -drawDim / 2, drawDim, drawDim);
+        ctx.drawImage(pBuf.art, -drawDim / 2, -drawDim / 2, drawDim, drawDim);
       }
-
-      const drawDim = bw / dprScale;
-      ctx.save();
-      ctx.shadowColor = 'rgba(20, 18, 26, 0.28)';
-      ctx.shadowBlur = 4.2;
-      ctx.shadowOffsetY = 1.6;
-      ctx.drawImage(pBuf.border, -drawDim / 2, -drawDim / 2, drawDim, drawDim);
-      ctx.restore();
-
-      ctx.drawImage(pBuf.border, -drawDim / 2, -drawDim / 2, drawDim, drawDim);
-      ctx.drawImage(pBuf.art, -drawDim / 2, -drawDim / 2, drawDim, drawDim);
     } else if (mode === 'dot') {
       ctx.beginPath();
       ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
@@ -4576,7 +5006,7 @@
   }
 
   function renderPropInteraction(ctx, petX, petY, cursorX, cursorY, opts) {
-    if (!opts || opts.pointerMode !== 'themed') return;
+    if (!opts || (opts.pointerMode !== 'themed' && !opts.specialActive)) return;
     const theme = opts.pointerTheme || 'yarn';
     const mode = opts.mode || 'idle';
     const t = opts.time || 0;
@@ -4593,6 +5023,127 @@
     const dist = Math.hypot(cursorX - pawX, cursorY - pawY);
 
     ctx.save();
+
+    // 0. SIGNATURE INTERACTION CONNECTOR (pet <-> cursor, any pointer mode)
+    if (opts.specialActive) {
+      const sp = clamp01(opts.specialProgress || 0);
+      const fade = Math.sin(sp * Math.PI);
+      const effect = opts.specialEffect || 'pawStars';
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, fade);
+      ctx.lineCap = 'round';
+      if (effect === 'webNet' || effect === 'silkThread') {
+        // Silk line from paw to cursor; tarantula also weaves a net around it
+        const midX = (pawX + cursorX) * 0.5;
+        const midY = (pawY + cursorY) * 0.5 + (effect === 'webNet' ? 10 : -14 * fade);
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.moveTo(pawX, pawY);
+        ctx.quadraticCurveTo(midX, midY, cursorX, cursorY);
+        ctx.stroke();
+        ctx.strokeStyle = effect === 'webNet' ? '#aebfe8' : '#82e6d4';
+        ctx.lineWidth = 1.7;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(pawX, pawY);
+        ctx.quadraticCurveTo(midX, midY, cursorX, cursorY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (effect === 'webNet') {
+          const netR = (16 + sp * 14) * pSize;
+          ctx.strokeStyle = 'rgba(199,210,240,0.95)';
+          ctx.lineWidth = 1.5;
+          for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4 + sp * 0.6;
+            ctx.beginPath();
+            ctx.moveTo(cursorX, cursorY);
+            ctx.lineTo(cursorX + Math.cos(a) * netR, cursorY + Math.sin(a) * netR);
+            ctx.stroke();
+          }
+          [0.45, 0.75, 1].forEach((f) => {
+            ctx.beginPath();
+            ctx.arc(cursorX, cursorY, netR * f, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+        }
+      } else if (effect === 'pawStars' || effect === 'motionStars' || effect === 'fishSplash') {
+        // Slash arc + impact stars right on the cursor (matches gold_coin golden glint or blue fish splash)
+        const arcCol = effect === 'fishSplash' && theme !== 'gold_coin' ? '#69b4e6' : '#f2be3a';
+        ctx.strokeStyle = arcCol;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(cursorX, cursorY, (13 + sp * 8) * pSize, -2.4 + sp * 2.2, -1.2 + sp * 2.2);
+        ctx.stroke();
+        drawStar4(ctx, cursorX - 10 * pSize, cursorY - 12 * pSize - sp * 8, 5 * pSize, '#f5c23b', '#ffffff');
+        drawStar4(ctx, cursorX + 11 * pSize, cursorY - 6 * pSize - sp * 6, 4 * pSize, '#ffffff', '#f2be3a');
+      } else if (effect === 'hearts' || effect === 'musicNotes') {
+        const hx = (petX + cursorX) * 0.5;
+        const hy = Math.min(petY, cursorY) - 16 * pSize - sp * 20;
+        if (effect === 'hearts') {
+          drawTinyHeart(ctx, hx, hy, 6.5 * pSize, '#f46d86');
+          drawTinyHeart(ctx, hx - 14 * pSize, hy + 8, 4.5 * pSize, '#f78fa5');
+          drawTinyHeart(ctx, cursorX, cursorY - 14 * pSize - sp * 10, 5 * pSize, '#f46d86');
+        } else {
+          ctx.font = `800 ${Math.round(15 * pSize)}px "Segoe UI", system-ui, sans-serif`;
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#ffffff';
+          ctx.fillStyle = '#e5a41e';
+          ctx.strokeText('♪', hx - 8, hy);
+          ctx.fillText('♪', hx - 8, hy);
+          ctx.strokeText('♫', cursorX - 4, cursorY - 16 * pSize - sp * 12);
+          ctx.fillText('♫', cursorX - 4, cursorY - 16 * pSize - sp * 12);
+        }
+      } else {
+        // Splash / bubbles / snow / crumbs / leaves / ripples at the cursor
+        const col =
+          effect === 'droplets' || effect === 'ripples'
+            ? '#55bdf2'
+            : effect === 'bubbles'
+            ? '#9ed2f7'
+            : effect === 'snowPuffs'
+            ? '#ffffff'
+            : effect === 'carrotCrumbs'
+            ? '#f28b29'
+            : effect === 'bambooLeaves'
+            ? '#52b85b'
+            : '#f3d078';
+        if (effect === 'ripples') {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.2;
+          [0.4, 0.75, 1.1].forEach((f) => {
+            ctx.beginPath();
+            ctx.ellipse(cursorX, cursorY + 8 * pSize, (10 + sp * 18) * f * pSize, (3 + sp * 6) * f * pSize, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+        } else {
+          [-2.5, -1.8, -1.1, -0.4].forEach((a) => {
+            const r = (11 + sp * 20) * pSize;
+            const bx = cursorX + Math.cos(a) * r;
+            const by = cursorY + Math.sin(a) * r + sp * sp * 12;
+            ctx.fillStyle = col;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.6;
+            if (effect === 'bambooLeaves') {
+              ctx.save();
+              ctx.translate(bx, by);
+              ctx.rotate(a + sp * 1.4);
+              ctx.beginPath();
+              ctx.ellipse(0, 0, 5.2 * pSize, 2.2 * pSize, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.fill();
+              ctx.restore();
+            } else {
+              ctx.beginPath();
+              ctx.arc(bx, by, (effect === 'snowPuffs' ? 4.4 : 3.0) * pSize * (1 - sp * 0.3), 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.fill();
+            }
+          });
+        }
+      }
+      ctx.restore();
+    }
 
     // 1. TAUT / ELASTIC TETHER (Yarn string for Cats, Silk web thread for Spiders!)
     // Appears ONLY while dragging or briefly at the moment of clicking — clean while idle/moving.
@@ -4624,7 +5175,7 @@
           ctx.strokeStyle = isYarn
             ? isCustomTint
               ? opts.pointerColor
-              : '#e25343'
+              : '#ef769b'
             : '#c7d2f0';
           ctx.lineWidth = isYarn ? 2.2 : 1.5;
           if (!isYarn) ctx.setLineDash([4, 3]);
@@ -4638,13 +5189,13 @@
       }
     }
 
-    // 2. INTERACTION BURST VFX ON CLICK OR IDLE PLAYFUL POKE!
-    if (interactActive && p > 0.01 && p < 0.99) {
+    // 2. INTERACTION BURST VFX ON CLICK OR IDLE PLAYFUL POKE (ALL 16 PROPS!)
+    if (interactActive && !opts.specialActive && p > 0.01 && p < 0.99) {
       const fade = Math.sin(p * Math.PI);
       const lift = p * 26 * pSize;
 
-      if (theme === 'bell') {
-        // Ringing musical notes ♪ ♫ + golden chime arcs!
+      if (theme === 'bell' || theme === 'moon_bell') {
+        // Ringing golden moon-bell musical notes ♪ ♫ + chime arcs!
         ctx.save();
         ctx.globalAlpha = fade;
         ctx.font = `800 ${Math.round(13 * pSize)}px "Segoe UI", system-ui, sans-serif`;
@@ -4660,70 +5211,126 @@
         ctx.strokeText('♫', nx2, ny2);
         ctx.fillText('♫', nx2, ny2);
 
-        // Chime wave arcs around bell
         ctx.strokeStyle = '#f2be3a';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(cursorX, cursorY, 13 * pSize + p * 7, -0.5, 0.5);
+        ctx.arc(cursorX, cursorY, 14 * pSize + p * 7, -0.5, 0.5);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(cursorX, cursorY, 13 * pSize + p * 7, Math.PI - 0.5, Math.PI + 0.5);
+        ctx.arc(cursorX, cursorY, 14 * pSize + p * 7, Math.PI - 0.5, Math.PI + 0.5);
         ctx.stroke();
         ctx.restore();
-      } else if (theme === 'droplet' || theme === 'shell') {
-        // Water splash droplets / pearly sea bubbles!
+      } else if (theme === 'gold_coin' || theme === 'sapphire' || theme === 'magnifier' || theme === 'star') {
+        // Faceted treasure / gemstone / detective lens / night star glints!
         ctx.save();
         ctx.globalAlpha = fade;
-        const isShell = theme === 'shell';
-        const angles = [-2.4, -1.75, -1.2, -0.55];
-        angles.forEach((a, idx) => {
-          const r = (10 + p * 22) * pSize;
+        const primarySpark = theme === 'sapphire' ? '#4a8cf5' : theme === 'magnifier' ? '#7fd0f7' : '#f5c23b';
+        drawStar4(ctx, cursorX - 12 * pSize - p * 5, cursorY - 12 * pSize - lift * 0.7, 5.6 * pSize, primarySpark, '#ffffff');
+        drawStar4(ctx, cursorX + 12 * pSize + p * 5, cursorY - 7 * pSize - lift * 0.5, 4.2 * pSize, '#ffffff', primarySpark);
+        ctx.restore();
+      } else if (theme === 'droplet' || theme === 'shell' || theme === 'swim_ring' || theme === 'pearl' || theme === 'lotus_leaf') {
+        // Water splash droplets / pearly ocean bubbles / lily-pad pond drops!
+        ctx.save();
+        ctx.globalAlpha = fade;
+        const isPearl = theme === 'shell' || theme === 'pearl';
+        [-2.4, -1.75, -1.2, -0.55].forEach((a) => {
+          const r = (11 + p * 22) * pSize;
           const bx = cursorX + Math.cos(a) * r;
           const by = cursorY + Math.sin(a) * r + p * p * 10;
-          const br = (isShell ? 3.2 : 2.6) * pSize * (1 - p * 0.35);
+          const br = (isPearl ? 3.4 : 2.8) * pSize * (1 - p * 0.35);
           ctx.beginPath();
           ctx.arc(bx, by, br, 0, Math.PI * 2);
-          ctx.fillStyle = isShell ? '#ffd6e2' : '#55bdf2';
+          ctx.fillStyle = isPearl ? '#ffd6e5' : '#55bdf2';
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.6;
           ctx.stroke();
           ctx.fill();
         });
         ctx.restore();
+      } else if (theme === 'snowball') {
+        // Crisp frosty snow puffs & ice glints!
+        ctx.save();
+        ctx.globalAlpha = fade;
+        [-2.5, -1.65, -0.75].forEach((a, idx) => {
+          const r = (10 + p * 20) * pSize;
+          const sx = cursorX + Math.cos(a) * r;
+          const sy = cursorY + Math.sin(a) * r + p * p * 8;
+          ctx.beginPath();
+          ctx.arc(sx, sy, (3.6 - idx * 0.3) * pSize * (1 - p * 0.25), 0, Math.PI * 2);
+          ctx.fillStyle = idx === 1 ? '#d8f0ff' : '#ffffff';
+          ctx.strokeStyle = '#9fd3f2';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.fill();
+        });
+        drawStar4(ctx, cursorX + 10 * pSize + p * 5, cursorY - 12 * pSize - lift * 0.5, 4.4 * pSize, '#aee3ff', '#ffffff');
+        ctx.restore();
+      } else if (theme === 'onsen_towel') {
+        // Cozy rising hot-spring steam wisps!
+        ctx.save();
+        ctx.globalAlpha = fade * 0.9;
+        ctx.lineCap = 'round';
+        [-7, 0, 7].forEach((ox, idx) => {
+          const sx = cursorX + ox * pSize;
+          const sy = cursorY - 10 * pSize - lift * (0.75 + idx * 0.12);
+          ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy + 7);
+          ctx.quadraticCurveTo(sx - 3, sy + 2, sx + 2, sy - 4);
+          ctx.stroke();
+          ctx.strokeStyle = '#9fd3f2';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        });
+        ctx.restore();
+      } else if (theme === 'maple_leaf') {
+        // Drifting autumn maple petals & amber glints!
+        ctx.save();
+        ctx.globalAlpha = fade;
+        [-1, 1].forEach((dir) => {
+          const lx = cursorX + dir * (10 + p * 14) * pSize;
+          const ly = cursorY - 8 * pSize - lift * 0.65 + p * p * 10;
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(dir * (0.4 + p * 1.4));
+          ctx.fillStyle = dir < 0 ? '#eb5a2b' : '#f4992e';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.8 * pSize, 2.8 * pSize, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fill();
+          ctx.restore();
+        });
+        ctx.restore();
       } else if (theme === 'yarn') {
-        // Playful yarn sparks & tiny tumbling star!
+        // Playful pink yarn sparks & tumbling stars!
         ctx.save();
         ctx.globalAlpha = fade;
         drawStar4(ctx, cursorX - 11 * pSize - p * 6, cursorY - 10 * pSize - lift * 0.7, 4.8 * pSize, '#f5c23b', '#ffffff');
-        drawStar4(ctx, cursorX + 12 * pSize + p * 5, cursorY - 6 * pSize - lift * 0.55, 3.8 * pSize, '#e25343', '#ffffff');
+        drawStar4(ctx, cursorX + 12 * pSize + p * 5, cursorY - 6 * pSize - lift * 0.55, 3.8 * pSize, '#ef769b', '#ffffff');
         ctx.restore();
       } else if (theme === 'fly' || theme === 'web') {
-        // Excited bug buzz swirl + silk catch sparkle!
         ctx.save();
         ctx.globalAlpha = fade;
         drawStar4(ctx, cursorX, cursorY - 12 * pSize - lift * 0.65, 5.0 * pSize, '#82e6d4', '#ffffff');
-        ctx.strokeStyle = '#6e6491';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(cursorX, cursorY, (12 + p * 8) * pSize, t * 4, t * 4 + 1.4);
-        ctx.stroke();
         ctx.restore();
       } else {
-        // Happy snack treats (bone, fish, carrot, seed, bamboo, berry, yuzu): rising pink heart + happy crumbs!
+        // Happy snack & cozy props (fish_treat, heart_bread, red_scarf, bone, carrot, seed, bamboo): rising pink heart + crumbs!
         ctx.save();
         ctx.globalAlpha = fade;
         const hx = (petX + cursorX) * 0.5 + Math.sin(p * Math.PI * 2) * 3;
         const hy = Math.min(petY, cursorY) - 14 * pSize - lift;
-        drawTinyHeart(ctx, hx, hy, 5.5 * pSize, '#f46d86');
+        drawTinyHeart(ctx, hx, hy, 5.6 * pSize, '#f46d86');
 
-        // Cute happy munch crumbs
         const crumbCol =
-          theme === 'carrot' || theme === 'yuzu'
-            ? '#f28b29'
-            : theme === 'bamboo'
+          theme === 'carrot' || theme === 'yuzu' || theme === 'fish_treat' || theme === 'heart_bread'
+            ? '#ef963b'
+            : theme === 'bamboo' || theme === 'bamboo_shoot'
             ? '#52b85b'
-            : theme === 'fish'
-            ? '#69b4e6'
+            : theme === 'red_scarf' || theme === 'apple' || theme === 'meat'
+            ? '#df4a3a'
             : '#f3d078';
         [-1, 0, 1].forEach((dir) => {
           const cx = cursorX + dir * (7 + p * 12) * pSize;
@@ -4732,7 +5339,7 @@
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.arc(cx, cy, 2.2 * pSize, 0, Math.PI * 2);
+          ctx.arc(cx, cy, 2.3 * pSize, 0, Math.PI * 2);
           ctx.stroke();
           ctx.fill();
         });
@@ -4750,6 +5357,8 @@
     renderPropInteraction,
     setSpriteBaseUrl,
     preloadAllSprites,
+    preloadPresetSprites,
+    resolveVariantPresetId,
     onSpriteLoaded,
     colorLuminance,
     shiftColor

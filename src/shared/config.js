@@ -7,11 +7,11 @@ const DEFAULT_SETTINGS = {
   customPets: [], // Array of imported .catcursor or image pet objects
 
   // Appearance
+  presetId: null, // Active official 3D clay color variant ID (null = pet's default look)
   primaryColor: '#1e1d22',
   secondaryColor: '#34333d',
-  eyeRingColor: '#f2b838',
   shading: true,
-  artStyle: 'clay', // 'clay' 3D 软陶实拍8帧精灵 | 'vector' 60fps 可换色软陶矢量
+  artStyle: 'clay', // Always 3D 软陶实拍 (22 pets × 54 official 3D clay looks)
   outlineEnabled: true,
   outlineWidth: 3.5,
   scale: 1.0, // 0.55 .. 1.8
@@ -24,7 +24,7 @@ const DEFAULT_SETTINGS = {
   showEverywhere: false,
   showInScreenshots: false,
 
-  // Individual actions
+  // Individual actions (special = master switch for signature interactions)
   actions: {
     move: true,
     click: true,
@@ -32,7 +32,35 @@ const DEFAULT_SETTINGS = {
     scroll: true,
     shake: true,
     rest: true,
-    volume: true
+    volume: true,
+    play: true,
+    special: true
+  },
+
+  // Per-pet signature cursor interaction switches (see shared/interactions.js)
+  specialActions: {
+    shorthair: true,
+    tabby: true,
+    calico: true,
+    siamese: true,
+    corgi: true,
+    shiba: true,
+    dalmatian: true,
+    jumping_spider: true,
+    tarantula: true,
+    hamster: true,
+    bunny: true,
+    duck: true,
+    red_panda: true,
+    fox: true,
+    crab: true,
+    capybara: true,
+    hedgehog: true,
+    panda: true,
+    tiger: true,
+    penguin: true,
+    frog: true,
+    owl: true
   },
 
   // General
@@ -53,6 +81,9 @@ const I18N = {
     togglePaused: '已暂停 · 使用系统指针',
     cursorSuffix: '指针',
     trayHint: '关闭此窗口后，宠物仍会继续留在桌面陪伴你。点击右下角托盘图标可随时重新打开。',
+    trayHintMac: '关闭此窗口后，宠物仍会继续留在桌面陪伴你。点击顶部菜单栏图标可随时重新打开。',
+    trayHintLinux: '关闭此窗口后，宠物仍会继续留在桌面陪伴你。点击系统托盘图标可随时重新打开。',
+    macAccessibilityHint: '请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 MeowCursor，以启用点击/滚轮互动与隐藏原指针',
     quitApp: '退出 MeowCursor',
     allStates: '全部动作',
     settings: '设置',
@@ -101,7 +132,9 @@ const I18N = {
       bamboo: '嫩竹叶',
       berry: '红浆果',
       shell: '粉贝壳',
-      yuzu: '小橘子'
+      yuzu: '小橘子',
+      moon_bell: '月亮铃铛', fish_treat: '小鱼干', gold_coin: '招财金币', sapphire: '蓝宝石', heart_bread: '爱心面包', red_scarf: '红围巾', magnifier: '放大镜', swim_ring: '游泳圈', maple_leaf: '红枫叶', pearl: '大珍珠', onsen_towel: '温泉毛巾',
+      apple: '小苹果', bamboo_shoot: '竹笋', meat: '小肉排', snowball: '小雪球', lotus_leaf: '荷叶', star: '小星星'
     },
     actionsIntro: '按需关闭不想要的互动动作',
     soundsTitle: '动物音效',
@@ -109,13 +142,15 @@ const I18N = {
     volumeTitle: '音量大小',
     startWithWinTitle: '开机自动启动',
     startWithWinDesc: '登录 Windows 时自动运行',
+    startWithMacDesc: '登录 macOS 时自动运行',
+    startWithLinuxDesc: '登录桌面环境时自动运行',
     hotkeyTitle: '全局快捷键',
     hotkeyDesc: '一键暂停/恢复（开会或游戏前很方便）',
     hotkeyRecording: '请按下组合键...',
     languageTitle: '界面语言',
     languageDesc: '切换中文或 English',
     restoreCursorBtn: '立即恢复系统指针',
-    stageHint: '在黄垫上移动、点击、滚轮或快速晃动即可预览互动',
+    stageHint: '在舞台上移动、点击、滚轮或快速晃动即可预览互动',
     importSuccess: '已导入自定义宠物',
     importError: '无法读取该文件，请使用 .catcursor / .png / .webp / .gif',
     exportSuccess: '已导出 .catcursor 宠物配置',
@@ -127,8 +162,11 @@ const I18N = {
       shake: { label: '晃动', desc: '快速甩鼠标会头晕翻肚皮' },
       rest: { label: '休息', desc: '静置片刻后蜷缩打盹 Zzz' },
       volume: { label: '音量键', desc: '按键盘音量键时兴奋跳起' },
-      play: { label: '玩道具', desc: '点击或闲置时扑玩专属道具' }
+      play: { label: '玩道具', desc: '点击或闲置时扑玩专属道具' },
+      special: { label: '专属互动', desc: '每只动物按习性与光标互动的总开关' }
     },
+    specialPerPetTitle: '逐只专属互动',
+    specialPerPetDesc: '关掉后这只动物不再主动与光标互动（点它本体也不触发）',
     categories: {
       cats: '猫咪',
       dogs: '狗狗',
@@ -148,6 +186,9 @@ const I18N = {
     togglePaused: 'Paused, using your normal pointer',
     cursorSuffix: 'cursor',
     trayHint: 'Close this window and the pet keeps going. The icon near the clock brings this window back.',
+    trayHintMac: 'Close this window and the pet keeps going. Click the menu bar icon anytime to bring it back.',
+    trayHintLinux: 'Close this window and the pet keeps going. Click the system tray icon anytime to bring it back.',
+    macAccessibilityHint: 'Grant Accessibility permission in System Settings → Privacy & Security → Accessibility for clicks & cursor hiding',
     quitApp: 'Quit MeowCursor',
     allStates: 'All states',
     settings: 'Settings',
@@ -196,7 +237,9 @@ const I18N = {
       bamboo: 'Bamboo leaf',
       berry: 'Berry',
       shell: 'Sea shell',
-      yuzu: 'Yuzu orange'
+      yuzu: 'Yuzu orange',
+      moon_bell: 'Moon bell', fish_treat: 'Fish treat', gold_coin: 'Gold coin', sapphire: 'Sapphire', heart_bread: 'Heart bread', red_scarf: 'Red scarf', magnifier: 'Magnifier', swim_ring: 'Swim ring', maple_leaf: 'Maple leaf', pearl: 'Pearl', onsen_towel: 'Onsen towel',
+      apple: 'Apple', bamboo_shoot: 'Bamboo shoot', meat: 'Meat', snowball: 'Snowball', lotus_leaf: 'Lotus leaf', star: 'Star'
     },
     actionsIntro: 'Switch off any move you do not want',
     soundsTitle: 'Sounds',
@@ -204,13 +247,17 @@ const I18N = {
     volumeTitle: 'Volume',
     startWithWinTitle: 'Start with Windows',
     startWithWinDesc: 'Opens automatically when you sign in',
+    startWithMacTitle: 'Start at login',
+    startWithMacDesc: 'Opens automatically when you log in to macOS',
+    startWithLinuxTitle: 'Start at login',
+    startWithLinuxDesc: 'Creates an XDG autostart entry for your desktop session',
     hotkeyTitle: 'Hotkey',
     hotkeyDesc: 'Turns it on and off instantly',
     hotkeyRecording: 'Press shortcut...',
     languageTitle: 'Language',
     languageDesc: 'Switch between Chinese and English',
     restoreCursorBtn: 'Restore OS cursor now',
-    stageHint: 'Move, click, scroll, or shake over the mat to test reactions',
+    stageHint: 'Move, click, scroll, or shake on the stage to preview',
     importSuccess: 'Imported custom pet',
     importError: 'Unsupported file. Use .catcursor, .png, .webp, or .gif',
     exportSuccess: 'Exported .catcursor preset',
@@ -222,8 +269,11 @@ const I18N = {
       shake: { label: 'Shake', desc: 'Gets dizzy and falls belly-up' },
       rest: { label: 'Rest', desc: 'Curls up and naps with Zzz' },
       volume: { label: 'Volume keys', desc: 'Jumps when you press volume keys' },
-      play: { label: 'Toy play', desc: 'Pokes & plays with its cursor toy' }
+      play: { label: 'Toy play', desc: 'Pokes & plays with its cursor toy' },
+      special: { label: 'Signature moves', desc: 'Master switch for per-pet cursor interactions' }
     },
+    specialPerPetTitle: 'Per-pet signature moves',
+    specialPerPetDesc: 'Off means this pet stops playing with the cursor (body clicks too)',
     categories: {
       cats: 'Cats',
       dogs: 'Dogs',

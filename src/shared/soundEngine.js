@@ -33,8 +33,8 @@
       const t = ctx.currentTime;
       const gainScale = vol * 0.24;
 
-      if (eventType === 'click' && pointerTheme) {
-        this.playPropAccent(ctx, t, gainScale * 0.55, pointerTheme);
+      if ((eventType === 'click' || eventType === 'special') && pointerTheme) {
+        this.playPropAccent(ctx, t, gainScale * 0.58, pointerTheme);
       }
 
       if (eventType === 'scroll') {
@@ -284,25 +284,44 @@
     }
 
     playPropAccent(ctx, t, vol, theme) {
-      if (theme === 'bell') {
-        // Crystalline cat-collar bell jingle!
-        [1760, 2637].forEach((freq, idx) => {
+      if (theme === 'bell' || theme === 'moon_bell' || theme === 'gold_coin' || theme === 'sapphire' || theme === 'star') {
+        // Crystalline bell / treasure coin / gemstone / starlight harmonic chime!
+        const freqs =
+          theme === 'gold_coin'
+            ? [1568, 2349]
+            : theme === 'sapphire'
+            ? [2093, 3136]
+            : theme === 'star'
+            ? [1975, 2960]
+            : [1760, 2637];
+        freqs.forEach((freq, idx) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, t + idx * 0.02);
-          gain.gain.setValueAtTime(0.0001, t + idx * 0.02);
-          gain.gain.linearRampToValueAtTime(vol * (idx === 0 ? 0.6 : 0.35), t + idx * 0.02 + 0.006);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.02 + 0.24);
+          osc.frequency.setValueAtTime(freq, t + idx * 0.025);
+          gain.gain.setValueAtTime(0.0001, t + idx * 0.025);
+          gain.gain.linearRampToValueAtTime(vol * (idx === 0 ? 0.58 : 0.36), t + idx * 0.025 + 0.006);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.025 + 0.24);
           osc.connect(gain);
           gain.connect(ctx.destination);
-          osc.start(t + idx * 0.02);
-          osc.stop(t + idx * 0.02 + 0.25);
+          osc.start(t + idx * 0.025);
+          osc.stop(t + idx * 0.025 + 0.25);
         });
-      } else if (theme === 'droplet' || theme === 'shell') {
+      } else if (theme === 'droplet' || theme === 'shell' || theme === 'swim_ring' || theme === 'pearl' || theme === 'lotus_leaf') {
         // Cute water bloop!
         this.playSoftPop(ctx, t, vol * 0.85, 420, 1080);
-      } else if (theme === 'bone' || theme === 'carrot' || theme === 'seed' || theme === 'fish' || theme === 'bamboo' || theme === 'berry' || theme === 'yuzu') {
+      } else if (theme === 'onsen_towel' || theme === 'maple_leaf' || theme === 'red_scarf' || theme === 'snowball') {
+        // Cozy warm chime / crisp snow pop
+        this.playSoftPop(ctx, t, vol * 0.62, theme === 'snowball' ? 760 : 540, theme === 'snowball' ? 460 : 820);
+      } else if (theme === 'magnifier') {
+        // Crisp glass ping
+        this.playSoftPop(ctx, t, vol * 0.65, 1180, 1650);
+      } else if (
+        theme === 'bone' || theme === 'carrot' || theme === 'seed' ||
+        theme === 'fish' || theme === 'fish_treat' || theme === 'heart_bread' ||
+        theme === 'bamboo' || theme === 'bamboo_shoot' || theme === 'berry' ||
+        theme === 'yuzu' || theme === 'apple' || theme === 'meat'
+      ) {
         // Soft happy nibble pop
         this.playSoftPop(ctx, t + 0.03, vol * 0.65, 620, 380);
       } else if (theme === 'yarn' || theme === 'web') {

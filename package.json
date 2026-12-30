@@ -1,7 +1,7 @@
 {
   "name": "meow-cursor",
-  "version": "2.1.0",
-  "description": "Free, offline, open-source 3D polymer-clay animated desktop pet cursor companion for Windows — 16 animals, 8-frame running claymation, 13 themed cursor props, custom colors, sounds, and interactive reactions.",
+  "version": "2.3.0",
+  "description": "Free, offline, open-source 3D polymer-clay animated desktop pet cursor companion for Windows, macOS & Linux — 22 animals, 54 official 3D clay looks, 8-frame running claymation, 22 bespoke 3D clay props, 22 signature cursor interactions & synthesized sounds.",
   "author": "Lergo55",
   "license": "MIT",
   "homepage": "https://github.com/Lergo55/meow-cursor",
@@ -11,9 +11,12 @@
   },
   "main": "src/main/index.js",
   "scripts": {
-    "build:hook": "powershell -ExecutionPolicy Bypass -File scripts/build-hook.ps1",
+    "build:hook": "node scripts/build-hook.js",
     "build:icon": "node scripts/make-icon.js",
     "build:exe": "npm run build:hook && npm run build:icon && electron-builder --win portable",
+    "build:win": "npm run build:hook && npm run build:icon && electron-builder --win portable",
+    "build:mac": "npm run build:hook && npm run build:icon && electron-builder --mac",
+    "build:linux": "npm run build:hook && npm run build:icon && electron-builder --linux",
     "start": "electron .",
     "dev": "electron . --dev"
   },
@@ -35,13 +38,6 @@
     ],
     "extraResources": [
       {
-        "from": "native/bin",
-        "to": "native/bin",
-        "filter": [
-          "win-hook.exe"
-        ]
-      },
-      {
         "from": "presets",
         "to": "presets"
       }
@@ -49,6 +45,15 @@
     "win": {
       "icon": "build/icon.ico",
       "signAndEditExecutable": false,
+      "extraResources": [
+        {
+          "from": "native/bin",
+          "to": "native/bin",
+          "filter": [
+            "win-hook.exe"
+          ]
+        }
+      ],
       "target": [
         {
           "target": "portable",
@@ -60,6 +65,75 @@
     },
     "portable": {
       "artifactName": "MeowCursor-${version}-Portable.exe"
+    },
+    "mac": {
+      "icon": "build/icon.icns",
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extraResources": [
+        {
+          "from": "native/bin",
+          "to": "native/bin",
+          "filter": [
+            "mac-hook"
+          ]
+        }
+      ],
+      "extendInfo": {
+        "NSAccessibilityUsageDescription": "MeowCursor uses Accessibility permission to react to clicks, scrolling, and volume keys with your desktop pet."
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "MeowCursor-${version}-macOS-${arch}.${ext}"
+    },
+    "linux": {
+      "icon": "build/icons",
+      "category": "Utility",
+      "maintainer": "Lergo55 <https://github.com/Lergo55/meow-cursor>",
+      "extraResources": [
+        {
+          "from": "native/bin",
+          "to": "native/bin",
+          "filter": [
+            "linux-hook"
+          ]
+        }
+      ],
+      "desktop": {
+        "Name": "MeowCursor",
+        "Comment": "3D polymer-clay animated desktop pet cursor companion",
+        "Categories": "Utility;"
+      },
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "MeowCursor-${version}-Linux-${arch}.${ext}"
     }
   }
 }
