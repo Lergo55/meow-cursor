@@ -7,7 +7,7 @@
 //   U <btn> <x> <y>
 //   W <delta> <x> <y>
 //   V <up|down|mute>
-//   C <arrow|ibeam|special>
+//   C <arrow|ibeam|resize|cross>
 // Protocol (stdin <- Electron):
 //   CURSOR_HIDE | CURSOR_RESTORE | CURSOR_FORCE_RESTORE | OVERLAY_ACTIVE | OVERLAY_PAUSED | QUIT
 
@@ -17,6 +17,7 @@
 #import <IOKit/hidsystem/ev_keymap.h>
 #import <dispatch/dispatch.h>
 #import <signal.h>
+#import <dlfcn.h>
 #import <stdio.h>
 #import <stdlib.h>
 #import <string.h>
@@ -39,6 +40,8 @@ extern CGError CGSSetConnectionProperty(CGSConnectionID cid, CGSConnectionID tar
 
 static pid_t gParentPid = 0;
 static volatile sig_atomic_t gRunning = 1;
+static BOOL gHideRequested = NO;
+static boolean_t (*cursorVisible)(void) = NULL;
 static BOOL gCursorHidden = NO;
 static BOOL gBackgroundCursorEnabled = NO;
 static CFMachPortRef gEventTap = NULL;
@@ -57,32 +60,48 @@ static void enableBackgroundCursorControl(void) {
     if (_CGSDefaultConnection != NULL && CGSSetConnectionProperty != NULL) {
         CGSConnectionID cid = _CGSDefaultConnection();
         CFStringRef key = CFSTR("SetsCursorInBackground");
-        CGSSetConnectionProperty(cid, cid, key, kCFBooleanTrue);
-        gBackgroundCursorEnabled = YES;
+        gBackgroundCursorEnabled = CGSSetConnectionProperty(cid, cid, key, kCFBooleanTrue) == kCGErrorSuccess;
     }
+}
+
+// Only release the hide request made by this connection.
+static void showSystemCursor(void) {
+    if (gCursorHidden && CGDisplayShowCursor(kCGNullDirectDisplay) == kCGErrorSuccess)
+        gCursorHidden = NO;
+}
+
+static void reconcileCursor(void) {
+    // The overlay suppresses its marker for native text and precision cursors.
+    if (!gHideRequested || strcmp(gLastCursorKind, "arrow") != 0) {
+        showSystemCursor();
+        return;
+    }
+    if (!gBackgroundCursorEnabled) return;
+    if (gCursorHidden) {
+        // Clicking or switching apps may expose the arrow. Balance the
+        // previous request before hiding again to avoid nesting hides.
+        if (!cursorVisible || !cursorVisible()) return;
+        showSystemCursor();
+        if (gCursorHidden) return;
+    }
+    gCursorHidden = CGDisplayHideCursor(kCGNullDirectDisplay) == kCGErrorSuccess;
 }
 
 static void hideSystemCursor(void) {
-    if (gCursorHidden) return;
     enableBackgroundCursorControl();
-    CGDisplayHideCursor(kCGNullDirectDisplay);
-    gCursorHidden = YES;
+    gHideRequested = YES;
+    reconcileCursor();
 }
 
-static void restoreSystemCursor(BOOL force) {
-    if (!gCursorHidden && !force) return;
-    enableBackgroundCursorControl();
-    int attempts = force ? 4 : 1;
-    for (int i = 0; i < attempts; i++) {
-        CGDisplayShowCursor(kCGNullDirectDisplay);
-    }
-    gCursorHidden = NO;
+static void restoreSystemCursor(void) {
+    gHideRequested = NO;
+    showSystemCursor();
 }
 
 static void handleSignal(int sig) {
     (void)sig;
     gRunning = 0;
-    restoreSystemCursor(YES);
+    restoreSystemCursor();
     CFRunLoopStop(CFRunLoopGetMain());
 }
 
@@ -181,19 +200,50 @@ static CGEventRef eventTapCallback(CGEventTapProxy proxy, CGEventType type, CGEv
     return event;
 }
 
+// currentSystemCursor may return a different object with the same image.
+// Compare the smallest bitmap representation, including on Retina displays.
+static NSData *cursorPixels(NSCursor *cursor) {
+    NSBitmapImageRep *smallest = nil;
+    for (NSImageRep *rep in cursor.image.representations) {
+        if ([rep isKindOfClass:NSBitmapImageRep.class] &&
+            (!smallest || rep.pixelsWide < smallest.pixelsWide))
+            smallest = (NSBitmapImageRep *)rep;
+    }
+    if (!smallest.bitmapData || smallest.isPlanar) return nil;
+    return [NSData dataWithBytes:smallest.bitmapData length:smallest.bytesPerRow * smallest.pixelsHigh];
+}
+
 static void checkCursorKind(void) {
     @autoreleasepool {
-        NSCursor *cur = [NSCursor currentSystemCursor];
-        const char *kind = "arrow";
-        if (cur) {
-            if ([cur isEqual:[NSCursor IBeamCursor]] || [cur isEqual:[NSCursor IBeamCursorForVerticalLayout]]) {
-                kind = "ibeam";
-            } else if ([cur isEqual:[NSCursor resizeLeftRightCursor]] ||
-                       [cur isEqual:[NSCursor resizeUpDownCursor]] ||
-                       [cur isEqual:[NSCursor crosshairCursor]]) {
-                kind = "special";
+        static NSMutableDictionary *kinds;
+        if (!kinds) {
+            kinds = [NSMutableDictionary dictionary];
+            void (^add)(NSCursor *, NSString *) = ^(NSCursor *cursor, NSString *kind) {
+                NSData *pixels = cursorPixels(cursor);
+                if (pixels) kinds[pixels] = kind;
+            };
+            add(NSCursor.IBeamCursor, @"ibeam");
+            add(NSCursor.IBeamCursorForVerticalLayout, @"ibeam");
+            add(NSCursor.crosshairCursor, @"cross");
+            add(NSCursor.resizeLeftRightCursor, @"resize");
+            add(NSCursor.resizeUpDownCursor, @"resize");
+            if (@available(macOS 15.0, *)) {
+                add(NSCursor.columnResizeCursor, @"resize");
+                add(NSCursor.rowResizeCursor, @"resize");
+                NSCursorFrameResizePosition edges[] = {
+                    NSCursorFrameResizePositionTop, NSCursorFrameResizePositionBottom,
+                    NSCursorFrameResizePositionLeft, NSCursorFrameResizePositionRight,
+                    NSCursorFrameResizePositionTopLeft, NSCursorFrameResizePositionTopRight,
+                    NSCursorFrameResizePositionBottomLeft, NSCursorFrameResizePositionBottomRight
+                };
+                for (size_t i = 0; i < sizeof(edges) / sizeof(edges[0]); i++)
+                    add([NSCursor frameResizeCursorFromPosition:edges[i]
+                        inDirections:NSCursorFrameResizeDirectionsAll], @"resize");
             }
         }
+        NSData *pixels = cursorPixels(NSCursor.currentSystemCursor);
+        NSString *match = pixels ? kinds[pixels] : nil;
+        const char *kind = match ? match.UTF8String : "arrow";
         if (strcmp(kind, gLastCursorKind) != 0) {
             strncpy(gLastCursorKind, kind, sizeof(gLastCursorKind) - 1);
             gLastCursorKind[sizeof(gLastCursorKind) - 1] = '\0';
@@ -219,19 +269,19 @@ static void startStdinReader(void) {
                 if ([cmd isEqualToString:@"CURSOR_HIDE"]) {
                     hideSystemCursor();
                 } else if ([cmd isEqualToString:@"CURSOR_RESTORE"]) {
-                    restoreSystemCursor(NO);
+                    restoreSystemCursor();
                 } else if ([cmd isEqualToString:@"CURSOR_FORCE_RESTORE"]) {
-                    restoreSystemCursor(YES);
+                    restoreSystemCursor();
                 } else if ([cmd isEqualToString:@"QUIT"]) {
                     gRunning = 0;
-                    restoreSystemCursor(YES);
+                    restoreSystemCursor();
                     CFRunLoopStop(CFRunLoopGetMain());
                 }
             });
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             gRunning = 0;
-            restoreSystemCursor(YES);
+            restoreSystemCursor();
             CFRunLoopStop(CFRunLoopGetMain());
         });
     });
@@ -284,31 +334,34 @@ int main(int argc, const char *argv[]) {
             CFRelease(src);
         }
 
+        // Optional on newer systems. Without it, retain one-shot hiding.
+        cursorVisible = dlsym(RTLD_DEFAULT, "CGCursorIsVisible");
         startStdinReader();
 
-        // Watchdog + cursor shape timer (120ms)
+        // Watchdog and native cursor tracking
         dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-        dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), 120 * NSEC_PER_MSEC, 30 * NSEC_PER_MSEC);
+        dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 33 * NSEC_PER_MSEC), 33 * NSEC_PER_MSEC, 4 * NSEC_PER_MSEC);
         dispatch_source_set_event_handler(timer, ^{
             if (!gRunning) {
-                restoreSystemCursor(YES);
+                restoreSystemCursor();
                 CFRunLoopStop(CFRunLoopGetMain());
                 return;
             }
             if (gParentPid > 1 && kill(gParentPid, 0) != 0) {
                 gRunning = 0;
-                restoreSystemCursor(YES);
+                restoreSystemCursor();
                 CFRunLoopStop(CFRunLoopGetMain());
                 return;
             }
             checkCursorKind();
+            reconcileCursor();
         });
         dispatch_resume(timer);
 
         emitLine("READY");
         CFRunLoopRun();
 
-        restoreSystemCursor(YES);
+        restoreSystemCursor();
         if (gEventTap) {
             CGEventTapEnable(gEventTap, false);
             CFRelease(gEventTap);
