@@ -1,12 +1,16 @@
 # MeowCursor 🐾
 
 <p align="center">
-  <strong><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a></strong>
+  <strong><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a> · <a href="https://github.com/Lergo55/meow-cursor/releases/latest">下载 Releases</a> · <a href="https://github.com/Lergo55/meow-cursor/discussions">社区讨论 Discussions</a></strong>
 </p>
 
 <p align="center">
   <strong>免费、开源、100% 本地离线运行的跨平台 3D 软陶动态宠物指针应用（v2.3.1 · Windows / macOS / Linux）</strong><br/>
   <em>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows, macOS &amp; Linux</em>
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" alt="MeowCursor 实机互动演示 GIF" width="780" />
 </p>
 
 <p align="center">
@@ -70,9 +74,15 @@
 | **macOS (Apple Silicon / Intel)** | `MeowCursor-2.3.1-macOS-arm64.dmg` / `x64.dmg` | 拖入 Applications 打开；未签名开源版首次打开可执行 `xattr -cr /Applications/MeowCursor.app` |
 | **Linux (x86_64 / amd64)** | `MeowCursor-2.3.1-Linux-x86_64.AppImage` / `MeowCursor-2.3.1-Linux-amd64.deb` | `chmod +x *.AppImage && ./MeowCursor-*.AppImage` 或 `sudo apt install ./MeowCursor-*.deb` |
 
-> **macOS 提示**：启用点击/滚轮互动与隐藏系统原指针需在「系统设置 → 隐私与安全性 → 辅助功能」勾选 **MeowCursor**。
->
-> **Linux 提示**：X11 / XWayland 环境支持完整点击、滚轮、音量键与隐藏原指针；纯 Wayland 会话自动切换为 60Hz 光标跟随。
+### 🛡️ 首次打开系统拦截放行指引（开源未签名版）
+
+<p align="center">
+  <img src="docs/install-guide.png" alt="Windows SmartScreen、macOS Gatekeeper 与 Linux AppImage 首次运行放行指引" width="780" />
+</p>
+
+- **Windows 10 / 11（SmartScreen 蓝框提示）**：点击 **「更多信息 (More info)」** → **「仍要运行 (Run anyway)」** 即可（绿色单文件免安装，无需管理员权限）。
+- **macOS（未签名提示 & 辅助功能权限）**：将 `MeowCursor.app` 拖入「应用程序 (Applications)」后，如遇无法验证或提示已损坏，在终端运行一次 `xattr -cr /Applications/MeowCursor.app` 即可打开；随后在「系统设置 → 隐私与安全性 → 辅助功能」勾选 **MeowCursor** 解锁点击/滚轮互动与隐藏原指针。
+- **Linux（AppImage 执行权限 & FUSE2）**：执行 `chmod +x MeowCursor-*.AppImage && ./MeowCursor-*.AppImage`；Ubuntu 22.04/24.04+ 如双击无反应可执行 `sudo apt install libfuse2t64`（或 `libfuse2`），或直接安装 `.deb` 包。
 
 ### 方式二：从源码运行 / 自行打包
 
@@ -96,6 +106,18 @@ npm run build:linux   # Linux x64 AppImage & DEB
 ```
 
 > 应急恢复系统原生鼠标：Windows 如遇极端情况指针异常，双击根目录 `restore-cursor.bat` 即可瞬间恢复；macOS / Linux 退出应用自动恢复。
+
+---
+
+## 🗺️ 下一版路线图（v2.4 规划中）
+
+- [ ] **应用内自动更新**：基于 GitHub Releases 一键检查与平滑升级
+- [ ] **开源代码签名**：接入开源免费代码签名证书，消除系统首次打开拦截弹窗
+- [ ] **社区宠物包市场**：内置 `.catcursor` 社区创意工坊，一键预览、下载与分享玩家自制萌宠
+- [ ] **多宠物跟班队列**：支持召唤多只软陶小动物排成小队跟在指针后面一起跑
+- [ ] **节日限定皮肤**：春节、圣诞、万圣节等限定小帽子、围巾与主题道具
+
+欢迎前往 **[GitHub Discussions 社区讨论区](https://github.com/Lergo55/meow-cursor/discussions)** 分享你导入的自定义宠物包或许愿新动物！
 
 ---
 

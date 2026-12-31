@@ -1,11 +1,15 @@
 # MeowCursor 🐾
 
 <p align="center">
-  <strong><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a></strong>
+  <strong><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a> · <a href="https://github.com/Lergo55/meow-cursor/releases/latest">Releases</a> · <a href="https://github.com/Lergo55/meow-cursor/discussions">Discussions</a></strong>
 </p>
 
 <p align="center">
   <strong>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows, macOS &amp; Linux (v2.3.1)</strong>
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" alt="MeowCursor Live Demo — 3D Polymer-Clay Desktop Pet Cursor" width="780" />
 </p>
 
 <p align="center">
@@ -74,9 +78,15 @@ Grab the latest package for your OS from **[GitHub Releases](https://github.com/
 | **Windows (x64)** | `MeowCursor-2.3.1-Portable.exe` | Double-click directly — portable single-file executable, no install needed |
 | **macOS (Apple Silicon / Intel)** | `MeowCursor-2.3.1-macOS-arm64.dmg` / `x64.dmg` | Drag to **Applications**. For unsigned open-source builds, run `xattr -cr /Applications/MeowCursor.app` if Gatekeeper warns |
 
-> **Linux Notes**: Full clicks, scroll, volume keys, and OS cursor hiding work natively on X11 / XWayland; pure Wayland sessions automatically switch to smooth 60Hz cursor-following mode (requires a desktop compositor for transparent overlays, enabled by default on GNOME/KDE).
->
-> **macOS Permissions**: To enable click/scroll reactions and hiding the native macOS pointer, allow **MeowCursor** in *System Settings → Privacy & Security → Accessibility*.
+### 🛡️ First-Time Launch Guide (Unsigned Open-Source Builds)
+
+<p align="center">
+  <img src="docs/install-guide.png" alt="First-Time Launch Guide for Windows SmartScreen, macOS Gatekeeper & Linux AppImage" width="780" />
+</p>
+
+- **Windows SmartScreen**: Click **More info** → **Run anyway** (portable single-file `.exe`, no installer or admin rights required).
+- **macOS Gatekeeper & Accessibility**: After dragging `MeowCursor.app` to `Applications`, run `xattr -cr /Applications/MeowCursor.app` once if macOS shows an unverified/damaged prompt, then enable **MeowCursor** in *System Settings → Privacy & Security → Accessibility* for click/scroll reactions and native pointer hiding.
+- **Linux AppImage**: Run `chmod +x MeowCursor-*.AppImage && ./MeowCursor-*.AppImage` (on Ubuntu 22.04/24.04+, install `libfuse2` / `libfuse2t64` if AppImage FUSE is missing, or install the `.deb` package directly).
 
 ### Option 2: Run or Build From Source
 
@@ -103,6 +113,18 @@ npm run build:mac     # macOS arm64 + x64 DMG & ZIP
 ```
 
 > **Emergency OS Cursor Recovery**: On Windows, if your native pointer is ever stuck hidden after an unexpected interruption, double-click `restore-cursor.bat` in the repo root (or click **Restore OS cursor now** in System settings). On macOS and Linux, quitting the app automatically restores the pointer.
+
+---
+
+## 🗺️ Roadmap (v2.4 — Next Up)
+
+- [ ] **In-App Auto-Updater**: Seamless background update checks via GitHub Releases
+- [ ] **Open-Source Code Signing**: Official signed builds so Windows SmartScreen & macOS Gatekeeper launch without prompts
+- [ ] **Community Pet Pack Marketplace**: Browse, share, and install `.catcursor` community pets in one click
+- [ ] **Multi-Pet Squad / Parade**: Have multiple tiny clay companions trot after your cursor in a lively parade
+- [ ] **Seasonal & Holiday Skins**: Festive hats, scarves, and themed props (New Year, Spring Festival, Halloween, Winter Holidays)
+
+Have an idea, custom `.catcursor` pet to share, or species request? Join **[GitHub Discussions](https://github.com/Lergo55/meow-cursor/discussions)**!
 
 ---
 
