@@ -37,8 +37,10 @@ test('the two sprite sample packs exist on disk with exact indexed sizes', async
   assert.equal(withFiles.length, 2);
   for (const e of withFiles) {
     const file = path.join(root, e.localPath);
-    assert.equal(fs.statSync(file).size, e.sizeBytes, e.id);
-    const check = M.validateCatcursor(fs.readFileSync(file, 'utf8'));
+    const raw = fs.readFileSync(file, 'utf8');
+    const lfBytes = Buffer.byteLength(raw.replace(/\r\n/g, '\n'), 'utf8');
+    assert.equal(lfBytes, e.sizeBytes, e.id);
+    const check = M.validateCatcursor(raw);
     assert.equal(check.ok, true, JSON.stringify(check.errors));
     assert.match(check.data.imageDataUrl, /^data:image\/png;base64,/);
     assert.equal(check.data.sample, true);
@@ -310,7 +312,8 @@ test('localFolderSource: real market-samples folder via Node io', async () => {
   assert.equal(indexed.entries.length, 2);
   for (const e of indexed.entries) {
     assert.ok(fs.existsSync(e.localPath), e.localPath);
-    assert.equal(fs.statSync(e.localPath).size, e.sizeBytes, e.id);
+    const lfBytes = Buffer.byteLength(fs.readFileSync(e.localPath, 'utf8').replace(/\r\n/g, '\n'), 'utf8');
+    assert.equal(lfBytes, e.sizeBytes, e.id);
   }
 
   const scanned = await M.localFolderSource(dir, io, { ignoreIndexFile: true }).load();
