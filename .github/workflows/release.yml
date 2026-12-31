@@ -56,14 +56,22 @@ jobs:
           npm run build:hook
           npm run build:icon
 
+      - name: Run v2.4 unit test suite
+        run: node --test tests/festival.test.js tests/followers.test.js tests/market.test.js tests/update.test.js
+
       - name: Package Windows Portable EXE
         if: matrix.platform == 'win'
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npx electron-builder --win portable --publish never
 
       - name: Package macOS DMG & ZIP (arm64 + x64)
         if: matrix.platform == 'mac'
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_LINK: ${{ secrets.APPLE_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.APPLE_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.APPLE_CSC_LINK != '' && 'true' || 'false' }}
         run: npx electron-builder --mac --arm64 --x64 --publish never
 
       - name: Package Linux AppImage & DEB (x64)

@@ -64,6 +64,22 @@ const DEFAULT_SETTINGS = {
     owl: true
   },
 
+  // v2.4: Multi-pet followers (0 = off), Festival skins, Pet Pack Market & Privacy-first Updater
+  followers: {
+    count: 0,
+    spacing: 64,
+    members: [
+      { animalId: 'tabby', presetId: null, primaryColor: null, secondaryColor: null, scale: 1 },
+      { animalId: 'corgi', presetId: null, primaryColor: null, secondaryColor: null, scale: 1 },
+      { animalId: 'bunny', presetId: null, primaryColor: null, secondaryColor: null, scale: 1 },
+      { animalId: 'duck', presetId: null, primaryColor: null, secondaryColor: null, scale: 1 },
+      { animalId: 'panda', presetId: null, primaryColor: null, secondaryColor: null, scale: 1 }
+    ]
+  },
+  festival: { mode: 'auto' }, // 'auto' | 'off' | 'spring' | 'christmas' | 'halloween'
+  market: { sources: [] }, // Optional user-added HTTPS community index URLs
+  autoCheckUpdates: false, // Off by default so MeowCursor makes zero network calls unless requested
+
   // General
   sounds: true,
   volume: 0.6,

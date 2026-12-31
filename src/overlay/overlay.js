@@ -1,4 +1,4 @@
-// Full-screen per-display transparent click-through overlay renderer.
+// Full-screen per-display transparent click-through overlay renderer (v2.4).
 
 (function () {
   const canvas = document.getElementById('overlayCanvas');
@@ -16,7 +16,7 @@
   let settings = Object.assign({}, window.MeowConfig.DEFAULT_SETTINGS);
   let cursorKind = 'normal'; // normal | ibeam | resize | cross | hidden
   let hasDrawnAnything = false;
-  // Dirty-rectangle tracking: clears ONLY the small pet+cursor region (~40x faster than clearing 4K screen every 16ms!)
+  // Dirty-rectangle tracking: clears ONLY the small pet+followers+cursor region (~40x faster than clearing 4K screen every 16ms!)
   let dirtyRect = null;
 
   const stickerBuffer = new window.MeowRenderer.StickerBuffer(240);
@@ -37,6 +37,14 @@
       window.MeowSound.play(pet.voice || 'cat', eventType, settings.volume, theme);
     }
   });
+
+  const followerChain = window.MeowFollowers
+    ? new window.MeowFollowers.FollowerChain(settings.followers, {
+        initialX: displayBounds.x + displayBounds.width / 2,
+        initialY: displayBounds.y + displayBounds.height / 2,
+        scale: settings.scale || 1
+      })
+    : null;
 
   function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
@@ -103,7 +111,28 @@
     const pet = window.MeowPets.getPetById(settings.animalId, settings.customPets);
     stateMachine.setPetId(pet.id, pet.archetype);
     stateMachine.setScale(settings.scale || 1.0);
+
+    const festivalId = window.MeowFestival ? window.MeowFestival.resolveFestival(settings) : null;
+    const festivalPreset = festivalId ? 'festival-' + festivalId : null;
+
+    if (followerChain) {
+      followerChain.setConfig(settings.followers);
+      followerChain.setScale(settings.scale || 1);
+      if (window.MeowFollowers.preloadFollowers) {
+        window.MeowFollowers.preloadFollowers(
+          window.MeowRenderer,
+          settings.followers,
+          window.MeowPets.getPetById,
+          settings.customPets,
+          festivalPreset
+        );
+      }
+    }
+
     if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
+      if (festivalPreset) {
+        window.MeowRenderer.preloadPresetSprites(pet.id, festivalPreset);
+      }
       const resolvedPreset = window.MeowRenderer.resolveVariantPresetId
         ? window.MeowRenderer.resolveVariantPresetId(pet, settings)
         : settings.presetId;
@@ -131,6 +160,9 @@
     lastFrameMs = nowMs;
 
     const frame = stateMachine.step(dt, nowMs);
+    const followerFrames = followerChain
+      ? followerChain.step(dt, nowMs, { x: frame.petX, y: frame.petY })
+      : [];
 
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -148,6 +180,12 @@
     const localPetY = frame.petY - displayBounds.y;
 
     const margin = 160 * (settings.scale || 1);
+    const pad = Math.ceil(136 * Math.max(0.95, settings.scale || 1, settings.pointerSize || 1));
+    const fb =
+      followerFrames.length && window.MeowFollowers && window.MeowFollowers.framesBounds
+        ? window.MeowFollowers.framesBounds(followerFrames, pad)
+        : null;
+
     const cursorInView =
       localCursorX >= -margin &&
       localCursorX <= w + margin &&
@@ -158,8 +196,14 @@
       localPetX <= w + margin &&
       localPetY >= -margin &&
       localPetY <= h + margin;
+    const followersInView = fb
+      ? fb.x + fb.w - displayBounds.x >= -margin &&
+        fb.x - displayBounds.x <= w + margin &&
+        fb.y + fb.h - displayBounds.y >= -margin &&
+        fb.y - displayBounds.y <= h + margin
+      : false;
 
-    if (!cursorInView && !petInView) {
+    if (!cursorInView && !petInView && !followersInView) {
       clearPreviousDirty(w, h);
       requestAnimationFrame(tick);
       return;
@@ -178,11 +222,16 @@
 
     hasDrawnAnything = true;
     const petOffsetX = isOverText ? (frame.facing >= 0 ? 14 : -14) : 0;
-    const pad = Math.ceil(136 * Math.max(0.95, settings.scale || 1, settings.pointerSize || 1));
-    const minX = Math.max(0, Math.floor(Math.min(localPetX + petOffsetX, localCursorX) - pad));
-    const minY = Math.max(0, Math.floor(Math.min(localPetY, localCursorY) - pad));
-    const maxX = Math.min(w, Math.ceil(Math.max(localPetX + petOffsetX, localCursorX) + pad));
-    const maxY = Math.min(h, Math.ceil(Math.max(localPetY, localCursorY) + pad));
+    let minX = Math.max(0, Math.floor(Math.min(localPetX + petOffsetX, localCursorX) - pad));
+    let minY = Math.max(0, Math.floor(Math.min(localPetY, localCursorY) - pad));
+    let maxX = Math.min(w, Math.ceil(Math.max(localPetX + petOffsetX, localCursorX) + pad));
+    let maxY = Math.min(h, Math.ceil(Math.max(localPetY, localCursorY) + pad));
+    if (fb) {
+      minX = Math.max(0, Math.min(minX, Math.floor(fb.x - displayBounds.x)));
+      minY = Math.max(0, Math.min(minY, Math.floor(fb.y - displayBounds.y)));
+      maxX = Math.min(w, Math.max(maxX, Math.ceil(fb.x + fb.w - displayBounds.x)));
+      maxY = Math.min(h, Math.max(maxY, Math.ceil(fb.y + fb.h - displayBounds.y)));
+    }
     dirtyRect = {
       x: minX,
       y: minY,
@@ -191,8 +240,11 @@
     };
 
     const pet = window.MeowPets.getPetById(settings.animalId, settings.customPets);
+    // Festival skin replaces the entire 3D clay model + matching 3D clay cursor prop!
+    const festivalId = window.MeowFestival ? window.MeowFestival.resolveFestival(settings) : null;
+    const activePresetId = festivalId ? 'festival-' + festivalId : settings.presetId || null;
     const petStyle = {
-      presetId: settings.presetId || null,
+      presetId: activePresetId,
       primaryColor: settings.primaryColor || pet.defaultPrimary,
       secondaryColor: settings.secondaryColor || pet.defaultSecondary,
       shading: settings.shading,
@@ -208,7 +260,9 @@
       if (settings.pointerMode === 'own' || isOverText || isSpecialOsCursor) return;
       window.MeowRenderer.renderClickMarker(ctx, localCursorX, localCursorY, {
         pointerMode: settings.pointerMode,
-        pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
+        pointerTheme: pet.pointerTheme || 'yarn',
+        petId: pet.id,
+        presetId: activePresetId,
         pointerColor: settings.pointerColor,
         pointerSize: settings.pointerSize,
         clickPulse: frame.clickPulse,
@@ -221,7 +275,6 @@
 
     const drawInteraction = () => {
       if ((settings.pointerMode !== 'themed' && !frame.specialActive) || isOverText || isSpecialOsCursor) return;
-      const petOffsetX = isOverText ? (frame.facing >= 0 ? 14 : -14) : 0;
       window.MeowRenderer.renderPropInteraction(
         ctx,
         localPetX + petOffsetX,
@@ -230,7 +283,8 @@
         localCursorY,
         {
           pointerMode: settings.pointerMode,
-          pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
+          pointerTheme: pet.pointerTheme || 'yarn',
+          petId: pet.id,
           pointerColor: settings.pointerColor,
           pointerSize: settings.pointerSize,
           petScale: (settings.scale || 1.0) * 0.72,
@@ -247,7 +301,17 @@
     };
 
     const drawPet = () => {
-      const petOffsetX = isOverText ? (frame.facing >= 0 ? 14 : -14) : 0;
+      if (followerFrames.length && window.MeowFollowers && window.MeowFollowers.drawFollowers) {
+        window.MeowFollowers.drawFollowers(ctx, followerFrames, {
+          renderer: window.MeowRenderer,
+          getPetById: window.MeowPets.getPetById,
+          customPets: settings.customPets,
+          baseStyle: petStyle,
+          offsetX: -displayBounds.x,
+          offsetY: -displayBounds.y,
+          buffer: stickerBuffer
+        });
+      }
       window.MeowRenderer.renderPetSticker(
         ctx,
         localPetX + petOffsetX,

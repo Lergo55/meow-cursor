@@ -15,6 +15,9 @@ const {
 } = require('electron');
 
 const { DEFAULT_SETTINGS, detectSystemLanguage } = require('../shared/config');
+const MeowMarket = require('../shared/market');
+const MeowFollowers = require('../overlay/followers');
+const MeowUpdater = require('../shared/updateChecker');
 const { createCatIconPng } = require('./trayIcon');
 
 const IS_WIN = process.platform === 'win32';
@@ -77,7 +80,10 @@ function loadSettings() {
     language: detectedLang,
     languageManual: false,
     actions: Object.assign({}, DEFAULT_SETTINGS.actions),
-    specialActions: Object.assign({}, DEFAULT_SETTINGS.specialActions)
+    specialActions: Object.assign({}, DEFAULT_SETTINGS.specialActions),
+    followers: MeowFollowers.normalizeFollowerConfig(DEFAULT_SETTINGS.followers),
+    festival: Object.assign({}, DEFAULT_SETTINGS.festival),
+    market: Object.assign({}, DEFAULT_SETTINGS.market)
   });
 
   try {
@@ -95,7 +101,10 @@ function loadSettings() {
         language: resolvedLang,
         languageManual: !!isManual,
         actions: Object.assign({}, DEFAULT_SETTINGS.actions, raw.actions || {}),
-        specialActions: Object.assign({}, DEFAULT_SETTINGS.specialActions, raw.specialActions || {})
+        specialActions: Object.assign({}, DEFAULT_SETTINGS.specialActions, raw.specialActions || {}),
+        followers: MeowFollowers.normalizeFollowerConfig(raw.followers || DEFAULT_SETTINGS.followers),
+        festival: Object.assign({}, DEFAULT_SETTINGS.festival, raw.festival && typeof raw.festival === 'object' ? raw.festival : {}),
+        market: Object.assign({}, DEFAULT_SETTINGS.market, raw.market && typeof raw.market === 'object' ? raw.market : {})
       });
     }
   } catch (err) {
@@ -743,6 +752,22 @@ function applySettingsPatch(partial) {
   if (partial && partial.specialActions) {
     settings.specialActions = Object.assign({}, settings.specialActions, partial.specialActions);
   }
+  if (partial && partial.followers) {
+    settings.followers = MeowFollowers.normalizeFollowerConfig(
+      Object.assign({}, settings.followers, partial.followers)
+    );
+  }
+  if (partial && partial.festival) {
+    settings.festival = Object.assign(
+      {},
+      DEFAULT_SETTINGS.festival,
+      settings.festival,
+      typeof partial.festival === 'string' ? { mode: partial.festival } : partial.festival
+    );
+  }
+  if (partial && partial.market) {
+    settings.market = Object.assign({}, DEFAULT_SETTINGS.market, settings.market, partial.market);
+  }
 
   saveSettings();
   broadcastSettings();
@@ -771,9 +796,116 @@ function quitCleanly() {
   app.quit();
 }
 
+// ==================== MARKET & AUTO-UPDATE HELPERS ====================
+function getBundledMarketSamplesRoot() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'market-samples')
+    : path.resolve(__dirname, '..', '..', 'market-samples');
+}
+
+function getUserPetsRoot() {
+  return path.join(app.getPath('userData'), 'pets');
+}
+
+function isInsideDir(targetPath, baseDir) {
+  const rel = path.relative(baseDir, targetPath);
+  return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function resolveSafeMarketReadPath(relPath) {
+  if (!MeowMarket.isSafeRelativePath(relPath)) {
+    throw new Error('Refusing unsafe relative path');
+  }
+  const normalized = relPath.replace(/\\/g, '/');
+  if (normalized.startsWith('market-samples/')) {
+    const sub = normalized.slice('market-samples/'.length);
+    const root = getBundledMarketSamplesRoot();
+    const full = path.resolve(root, sub);
+    if (!isInsideDir(full, root)) throw new Error('Path escapes market-samples');
+    return full;
+  }
+  if (normalized.startsWith('pets/')) {
+    const sub = normalized.slice('pets/'.length);
+    const root = getUserPetsRoot();
+    const full = path.resolve(root, sub);
+    if (!isInsideDir(full, root)) throw new Error('Path escapes user pets');
+    return full;
+  }
+  throw new Error('Unsupported local market path prefix');
+}
+
+function resolveSafeUserPetWritePath(relPath) {
+  if (!MeowMarket.isSafeRelativePath(relPath)) {
+    throw new Error('Refusing unsafe user pet path');
+  }
+  const normalized = relPath.replace(/\\/g, '/');
+  const sub = normalized.startsWith('pets/') ? normalized.slice('pets/'.length) : normalized;
+  const root = getUserPetsRoot();
+  const full = path.resolve(root, sub);
+  if (!isInsideDir(full, root) || !/\.catcursor$/i.test(full)) {
+    throw new Error('Invalid user pet destination');
+  }
+  return full;
+}
+
 // ==================== IPC HANDLERS ====================
+ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('settings:get', () => settings);
 ipcMain.handle('settings:update', (_ev, partial) => applySettingsPatch(partial));
+ipcMain.handle('market:readLocalFile', async (_ev, relPath) => {
+  const full = resolveSafeMarketReadPath(relPath);
+  return fs.promises.readFile(full, 'utf8');
+});
+ipcMain.handle('market:writeUserPet', async (_ev, relPath, contents) => {
+  if (typeof contents !== 'string' || MeowMarket.byteLength(contents) > MeowMarket.MARKET_LIMITS.maxPackageBytes) {
+    throw new Error('Invalid or oversized pet package');
+  }
+  const full = resolveSafeUserPetWritePath(relPath);
+  await fs.promises.mkdir(path.dirname(full), { recursive: true });
+  await fs.promises.writeFile(full, contents, 'utf8');
+  return true;
+});
+ipcMain.handle('market:deleteUserPet', async (_ev, relPath) => {
+  const full = resolveSafeUserPetWritePath(relPath);
+  await fs.promises.unlink(full).catch(() => {});
+  return true;
+});
+ipcMain.handle('market:fetchText', async (_ev, url) => {
+  if (!MeowMarket.isAllowedRemoteUrl(url)) {
+    throw new Error('Only HTTPS (or localhost) community index/pack URLs are allowed');
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        accept: 'application/json, text/plain, */*',
+        'user-agent': 'MeowCursor-Market/' + app.getVersion()
+      }
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    if (MeowMarket.byteLength(text) > MeowMarket.MARKET_LIMITS.maxPackageBytes) {
+      throw new Error('Remote payload exceeds 8 MB limit');
+    }
+    return text;
+  } finally {
+    clearTimeout(timer);
+  }
+});
+ipcMain.handle('update:check', async () =>
+  MeowUpdater.checkLatestRelease({
+    currentVersion: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch
+  })
+);
+ipcMain.handle('update:openUrl', async (_ev, url) => {
+  const target = MeowUpdater.isAllowedReleaseUrl(url) ? url : MeowUpdater.REPO_RELEASES_PAGE;
+  await shell.openExternal(target);
+  return true;
+});
 ipcMain.on('window:minimize', () => {
   if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.minimize();
 });
@@ -805,6 +937,20 @@ app.whenReady().then(() => {
     createTray();
     registerAppHotkey();
     startNativeHook();
+
+    if (settings.autoCheckUpdates) {
+      setTimeout(async () => {
+        if (isQuitting) return;
+        const info = await MeowUpdater.checkLatestRelease({
+          currentVersion: app.getVersion(),
+          platform: process.platform,
+          arch: process.arch
+        });
+        if (info && info.ok && info.hasUpdate && settingsWindow && !settingsWindow.isDestroyed()) {
+          settingsWindow.webContents.send('update:available', info);
+        }
+      }, 4500);
+    }
   };
 
   // On Linux X11 compositors, waiting briefly after ready ensures RGBA transparency initializes cleanly

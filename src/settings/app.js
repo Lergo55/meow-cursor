@@ -78,6 +78,29 @@
     return isZh() ? pet.nameZh || pet.nameEn : pet.nameEn || pet.nameZh;
   }
 
+  function getActiveFestivalId() {
+    return window.MeowFestival ? window.MeowFestival.resolveFestival(settings) : null;
+  }
+
+  function getEffectivePresetId(pet, rawPresetId) {
+    const festId = getActiveFestivalId();
+    if (festId && pet && !pet.customImage) {
+      const festPreset = 'festival-' + festId;
+      if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
+        window.MeowRenderer.preloadPresetSprites(pet.id, festPreset);
+      }
+      return festPreset;
+    }
+    return rawPresetId || null;
+  }
+
+  function festivalBadgeText(festId, zh) {
+    if (festId === 'spring') return zh ? '🧧 春节限定' : '🧧 Spring Festival';
+    if (festId === 'christmas') return zh ? '🎄 圣诞限定' : '🎄 Christmas';
+    if (festId === 'halloween') return zh ? '🎃 万圣限定' : '🎃 Halloween';
+    return '';
+  }
+
   let toastTimer = null;
   function showToast(msg) {
     const el = $('toast');
@@ -108,7 +131,7 @@
     document.querySelectorAll('#railNav .rail-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === viewName);
     });
-    const map = { pets: 'viewPets', actions: 'viewActions', cursor: 'viewCursor', general: 'viewGeneral' };
+    const map = { pets: 'viewPets', actions: 'viewActions', cursor: 'viewCursor', market: 'viewMarket', general: 'viewGeneral' };
     Object.keys(map).forEach((k) => {
       const pane = $(map[k]);
       if (pane) pane.classList.toggle('active', k === viewName);
@@ -117,8 +140,12 @@
     if (viewName === 'pets') {
       renderAnimalGrid();
       renderColorPresets();
+      renderFestivalQuickBar();
     } else if (viewName === 'actions') {
       renderActionsView();
+    } else if (viewName === 'market') {
+      mountMarketOnce();
+      refreshMarket();
     }
   }
 
@@ -137,6 +164,10 @@
       cursor: {
         title: zh ? '指针与显示' : 'Cursor & Display',
         sub: zh ? '自定义点击标记、层级置顶与截屏隐私' : 'Pointer charm style, stacking order & capture privacy'
+      },
+      market: {
+        title: zh ? '宠物包市场' : 'Pet Pack Market',
+        sub: zh ? '一键安装社区 .catcursor 宠物包或订阅远程索引' : 'Browse & install community .catcursor pet packs'
       },
       general: {
         title: zh ? '系统设置' : 'General & System',
@@ -276,7 +307,7 @@
 
       // Render crisp 3D clay pet slightly offset right, with its miniature 3D clay prop charm tucked neatly on the left!
       const isSelectedPet = settings.animalId === pet.id;
-      const cardPresetId = isSelectedPet ? settings.presetId || null : null;
+      const cardPresetId = getEffectivePresetId(pet, isSelectedPet ? settings.presetId || null : null);
       renderPetSticker(
         cctx,
         48,
@@ -302,6 +333,7 @@
         pointerMode: 'themed',
         pointerTheme: pet.pointerTheme || 'yarn',
         petId: pet.id,
+        presetId: cardPresetId,
         pointerColor: '#16161a',
         pointerSize: 0.62,
         clickPulse: 0,
@@ -556,10 +588,12 @@
     $('navLabelPets').textContent = zh ? '宠物' : 'Pets';
     $('navLabelActions').textContent = zh ? '动作' : 'Actions';
     $('navLabelCursor').textContent = zh ? '指针' : 'Cursor';
+    if ($('navLabelMarket')) $('navLabelMarket').textContent = zh ? '市场' : 'Market';
     $('navLabelGeneral').textContent = zh ? '设置' : 'System';
     $('btnLang').textContent = zh ? 'EN' : '中文';
     $('btnQuit').title = dict.quitApp;
     updateWorkspaceHeader();
+    syncV24Controls(zh);
 
     // Persistent stage column
     const hotkeyText = (settings.hotkey || 'Alt+Shift+C').replace(/\+/g, ' + ');
@@ -581,11 +615,15 @@
       $('stageSpecialPill').style.display = 'none';
     }
 
+    const activeFestId = getActiveFestivalId();
+    const festBadge = activeFestId && !pet.customImage ? festivalBadgeText(activeFestId, zh) : '';
     const activeThemeKey = pet.pointerTheme || 'yarn';
     const activeThemeName = (dict.pointerThemes && dict.pointerThemes[activeThemeKey]) || dict.modeThemed;
     const pointerChipText =
       settings.pointerMode === 'themed'
-        ? zh
+        ? festBadge
+          ? `${festBadge}`
+          : zh
           ? `专属 · ${activeThemeName}`
           : activeThemeName
         : settings.pointerMode === 'paw'
@@ -700,8 +738,8 @@
     $('safetyDesc').textContent = zh ? '如果原生指针异常隐藏，点击按钮可立即还原' : 'Instantly restore your native OS cursor anytime';
     $('btnRestoreCursor').textContent = dict.restoreCursorBtn;
     $('aboutSub').textContent = zh
-      ? `100% 本地离线 · 免费开源（MIT）· ${BUILTIN_PETS.length} 只 3D 软陶萌宠 · Win / macOS / Linux`
-      : `100% offline · MIT Open Source · ${BUILTIN_PETS.length} 3D Clay Pets · Win / macOS / Linux`;
+      ? `100% 本地离线 · 免费开源（MIT）· ${BUILTIN_PETS.length} 只软陶萌宠 · 120 款造型 · Win / macOS / Linux`
+      : `100% offline · MIT Open Source · ${BUILTIN_PETS.length} 3D Clay Pets · 120 Looks · Win / macOS / Linux`;
 
     $('allStatesModalTitle').textContent = dict.allStates;
     $('allStatesModalSub').textContent = zh
@@ -720,6 +758,7 @@
     if (activeView === 'pets') {
       renderAnimalGrid();
       renderColorPresets();
+      renderFestivalQuickBar();
     } else if (activeView === 'actions') {
       renderActionsView();
     }
@@ -747,6 +786,7 @@
       pointerMode: settings.pointerMode === 'own' ? 'themed' : settings.pointerMode,
       pointerTheme: (pet && pet.pointerTheme) || 'yarn',
       petId: pet && pet.id,
+      presetId: getEffectivePresetId(pet, settings.presetId),
       pointerColor: settings.pointerColor,
       pointerSize: settings.pointerMode === 'dot' ? 1.2 : settings.pointerMode === 'paw' ? 0.85 : 0.50,
       clickPulse: 0,
@@ -765,6 +805,7 @@
       pointerMode: 'themed',
       pointerTheme: (pet && pet.pointerTheme) || 'yarn',
       petId: pet && pet.id,
+      presetId: getEffectivePresetId(pet, settings.presetId),
       pointerColor: settings.pointerColor,
       pointerSize: 0.82,
       clickPulse: 0,
@@ -978,8 +1019,9 @@
     const tSec = nowMs / 1000;
 
     const pet = getPetById(settings.animalId, settings.customPets);
+    const effectivePresetId = getEffectivePresetId(pet, settings.presetId);
     const baseStyle = {
-      presetId: settings.presetId || null,
+      presetId: effectivePresetId,
       primaryColor: settings.primaryColor || pet.defaultPrimary,
       secondaryColor: settings.secondaryColor || pet.defaultSecondary,
       shading: settings.shading,
@@ -1226,6 +1268,7 @@
           pointerMode: settings.pointerMode,
           pointerTheme: pet.pointerTheme || 'yarn',
           petId: pet.id,
+          presetId: effectivePresetId,
           pointerColor: settings.pointerColor,
           pointerSize: (settings.pointerSize || 1) * 1.18,
           clickPulse: stageClickPulse,
@@ -1364,6 +1407,7 @@
           pointerMode: 'themed',
           pointerTheme: pet.pointerTheme || 'yarn',
           petId: pet.id,
+          presetId: effectivePresetId,
           pointerColor: settings.pointerColor,
           pointerSize: 1.1,
           clickPulse: Math.max(0, 1 - cycle * 1.5),
@@ -1388,6 +1432,347 @@
     }
 
     requestAnimationFrame(renderFrame);
+  }
+
+  // ==================== v2.4 FESTIVAL, FOLLOWERS, MARKET & UPDATES ====================
+  let marketHandle = null;
+  let marketEntries = [];
+  let cachedSamplePreviews = null;
+  let latestUpdateInfo = null;
+  let appVersionStr = '2.4.0';
+
+  function renderFestivalQuickBar() {
+    const wrap = $('festivalQuickPills');
+    const bar = $('festivalQuickBar');
+    if (!wrap || !bar) return;
+    const zh = isZh();
+    $('festivalQuickLabel').textContent = zh ? '节日装扮' : 'Festival skin';
+    const curMode = (settings.festival && settings.festival.mode) || 'auto';
+    const opts = [
+      { id: 'auto', zh: '自动', en: 'Auto' },
+      { id: 'off', zh: '日常', en: 'Normal' },
+      { id: 'spring', zh: '🧧 春节', en: '🧧 Spring' },
+      { id: 'christmas', zh: '🎄 圣诞', en: '🎄 Xmas' },
+      { id: 'halloween', zh: '🎃 万圣', en: '🎃 Halloween' }
+    ];
+    wrap.innerHTML = '';
+    opts.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fest-pill' + (curMode === opt.id ? ' active' : '');
+      btn.dataset.festMode = opt.id;
+      btn.textContent = zh ? opt.zh : opt.en;
+      btn.addEventListener('click', () => {
+        if (opt.id !== 'auto' && opt.id !== 'off' && window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
+          BUILTIN_PETS.forEach((p) => window.MeowRenderer.preloadPresetSprites(p.id, 'festival-' + opt.id));
+        }
+        patchSettings({ festival: { mode: opt.id } });
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  function renderFollowerSlots(zh) {
+    const grid = $('followerSlotsGrid');
+    if (!grid) return;
+    const f = settings.followers || DEFAULT_SETTINGS.followers;
+    const count = Math.max(0, Math.min(5, Number(f.count) || 0));
+    if (count === 0) {
+      grid.style.display = 'none';
+      grid.innerHTML = '';
+      return;
+    }
+    grid.style.display = 'grid';
+    grid.innerHTML = '';
+    const allPets = BUILTIN_PETS.concat(settings.customPets || []);
+    const members = Array.isArray(f.members) ? f.members.slice() : DEFAULT_SETTINGS.followers.members.slice();
+
+    for (let i = 0; i < count; i++) {
+      const slot = document.createElement('div');
+      slot.className = 'follower-slot-item';
+      const badge = document.createElement('span');
+      badge.className = 'follower-slot-idx';
+      badge.textContent = `#${i + 1}`;
+      const sel = document.createElement('select');
+      sel.className = 'studio-select follower-slot-select';
+      const currentAnimalId = (members[i] && members[i].animalId) || DEFAULT_SETTINGS.followers.members[i].animalId;
+      allPets.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = zh ? p.nameZh || p.nameEn : p.nameEn || p.nameZh;
+        opt.selected = p.id === currentAnimalId;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener('change', () => {
+        const nextMembers = (settings.followers && Array.isArray(settings.followers.members)
+          ? settings.followers.members
+          : DEFAULT_SETTINGS.followers.members
+        ).map((m, idx) => (idx === i ? Object.assign({}, m, { animalId: sel.value, presetId: null }) : m));
+        patchSettings({
+          followers: Object.assign({}, DEFAULT_SETTINGS.followers, settings.followers, { members: nextMembers })
+        });
+      });
+      slot.appendChild(badge);
+      slot.appendChild(sel);
+      grid.appendChild(slot);
+    }
+  }
+
+  function getMarketIo() {
+    return {
+      readLocalFile: async (relPath) => {
+        if (!window.meowAPI || !window.meowAPI.marketReadLocalFile) {
+          throw new Error('Local market file reader unavailable');
+        }
+        return window.meowAPI.marketReadLocalFile(relPath);
+      },
+      writeFile: async (relPath, contents) => {
+        if (window.meowAPI && window.meowAPI.marketWriteUserPet) {
+          await window.meowAPI.marketWriteUserPet(relPath, contents);
+        }
+      },
+      fetchText: async (url) => {
+        if (window.meowAPI && window.meowAPI.marketFetchText) {
+          return window.meowAPI.marketFetchText(url);
+        }
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      }
+    };
+  }
+
+  async function hydrateBundledSamplePreviews(entries) {
+    if (!cachedSamplePreviews) {
+      cachedSamplePreviews = {};
+      if (window.meowAPI && window.meowAPI.marketReadLocalFile) {
+        for (const e of entries) {
+          if (e.localPath && !e.previewImageUrl) {
+            try {
+              const raw = await window.meowAPI.marketReadLocalFile(e.localPath);
+              const parsed = JSON.parse(raw);
+              if (parsed && typeof parsed.imageDataUrl === 'string' && parsed.imageDataUrl.startsWith('data:image/')) {
+                cachedSamplePreviews[e.id] = parsed.imageDataUrl;
+              }
+            } catch (_) {}
+          }
+        }
+      }
+    }
+    const knownBuiltins = new Set(BUILTIN_PETS.map((p) => p.id));
+    return entries.map((e) => {
+      if (e.previewImageUrl) return e;
+      if (cachedSamplePreviews[e.id]) {
+        return Object.assign({}, e, { previewImageUrl: cachedSamplePreviews[e.id] });
+      }
+      if (e.animalId && knownBuiltins.has(e.animalId)) {
+        const spritePath =
+          e.id === 'arctic-fox'
+            ? '../assets/sprites/fox/arctic/idle.webp'
+            : `../assets/sprites/${e.animalId}/idle.png`;
+        return Object.assign({}, e, { previewImageUrl: spritePath });
+      }
+      return e;
+    });
+  }
+
+  function renderMarketSourceChips() {
+    const wrap = $('marketSourceChips');
+    if (!wrap) return;
+    const list = (settings.market && Array.isArray(settings.market.sources) ? settings.market.sources : []).filter(
+      (s) => s && s.url
+    );
+    if (!list.length) {
+      wrap.style.display = 'none';
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.style.display = 'flex';
+    wrap.innerHTML = '';
+    list.forEach((src, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'market-source-chip';
+      const lbl = document.createElement('span');
+      lbl.textContent = src.url.replace(/^https?:\/\//, '').slice(0, 42);
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'market-source-remove';
+      rm.textContent = '✕';
+      rm.addEventListener('click', () => {
+        const next = list.filter((_, i) => i !== idx);
+        patchSettings({ market: { sources: next } });
+        refreshMarket();
+      });
+      chip.appendChild(lbl);
+      chip.appendChild(rm);
+      wrap.appendChild(chip);
+    });
+  }
+
+  function getActiveMarketId() {
+    const cur = (settings.customPets || []).find((p) => p && p.id === settings.animalId);
+    return (cur && cur.marketId) || null;
+  }
+
+  async function refreshMarket() {
+    if (!window.MeowMarket) return;
+    const io = getMarketIo();
+    const sources = [];
+    const extra = (settings.market && settings.market.sources) || [];
+    extra.forEach((src) => {
+      if (src && src.url && window.MeowMarket.remoteSource) {
+        sources.push(
+          window.MeowMarket.remoteSource(src.url, {
+            fetchImpl: async (u) => {
+              const text = await io.fetchText(u);
+              return { ok: true, status: 200, text: async () => text };
+            }
+          })
+        );
+      }
+    });
+    sources.push(window.MeowMarket.sampleSource());
+    try {
+      const res = await window.MeowMarket.loadSources(sources);
+      marketEntries = await hydrateBundledSamplePreviews(res.entries || []);
+    } catch (_e) {
+      marketEntries = [];
+    }
+    if (marketHandle) {
+      marketHandle.update({
+        entries: marketEntries,
+        installedIds: window.MeowMarket.installedMarketIds(settings.customPets),
+        activePetMarketId: getActiveMarketId(),
+        lang: settings.language
+      });
+    }
+  }
+
+  function mountMarketOnce() {
+    const container = $('marketContainer');
+    if (!container || marketHandle || !window.MeowMarketUI || !window.MeowMarket) return;
+    marketHandle = window.MeowMarketUI.mountMarket(container, {
+      lang: settings.language,
+      entries: marketEntries,
+      installedIds: window.MeowMarket.installedMarketIds(settings.customPets),
+      activePetMarketId: getActiveMarketId(),
+      onInstall: async (entry) => {
+        const io = getMarketIo();
+        const text = await window.MeowMarket.resolvePackageText(entry, io);
+        const plan = window.MeowMarket.planInstall({
+          entry,
+          customPets: settings.customPets,
+          packageText: text
+        });
+        if (!plan.ok) {
+          throw new Error((plan.errors[0] && plan.errors[0].message) || 'Install failed');
+        }
+        const execRes = await window.MeowMarket.executeInstall(plan, {
+          writeFile: io.writeFile,
+          applyPatch: (patch) => patchSettings(patch)
+        });
+        if (!execRes.ok) throw new Error(execRes.error || 'Install write failed');
+        showToast(isZh() ? `已安装：${entry.nameZh || entry.nameEn}` : `Installed: ${entry.nameEn || entry.nameZh}`);
+        await refreshMarket();
+      },
+      onUse: (entry) => {
+        const pet = (settings.customPets || []).find((p) => p && p.marketId === entry.id);
+        if (pet) {
+          patchSettings({
+            animalId: pet.id,
+            presetId: null,
+            primaryColor: pet.defaultPrimary,
+            secondaryColor: pet.defaultSecondary,
+            eyeRingColor: pet.defaultEyeRing
+          });
+          showToast(isZh() ? `已切换为：${pet.nameZh || pet.nameEn}` : `Switched to: ${pet.nameEn || pet.nameZh}`);
+        }
+      },
+      onRefresh: refreshMarket
+    });
+    refreshMarket();
+  }
+
+  function syncUpdateCard(zh) {
+    if (!$('updateTitle')) return;
+    $('updateTitle').textContent = zh ? '版本与更新' : 'Version & updates';
+    $('autoUpdateTitle').textContent = zh ? '启动时自动检查更新' : 'Auto-check on startup';
+    $('autoUpdateDesc').textContent = zh
+      ? '默认关闭以保持 100% 离线零联网；开启后启动时静默检查 GitHub 新版'
+      : 'Off by default so MeowCursor stays 100% offline unless enabled';
+    $('toggleAutoUpdate').checked = !!settings.autoCheckUpdates;
+    $('btnCheckUpdate').textContent = zh ? '检查更新' : 'Check for updates';
+
+    if (latestUpdateInfo && latestUpdateInfo.ok && latestUpdateInfo.hasUpdate) {
+      $('updateStatusText').textContent = zh
+        ? `发现新版本 v${latestUpdateInfo.latestVersion}（当前 v${appVersionStr}）`
+        : `New version v${latestUpdateInfo.latestVersion} available (current v${appVersionStr})`;
+      $('btnDownloadUpdate').style.display = 'inline-flex';
+      $('btnDownloadUpdate').textContent = zh
+        ? `下载 v${latestUpdateInfo.latestVersion}`
+        : `Download v${latestUpdateInfo.latestVersion}`;
+    } else if (latestUpdateInfo && latestUpdateInfo.ok && !latestUpdateInfo.hasUpdate) {
+      $('updateStatusText').textContent = zh
+        ? `已是最新版本（v${appVersionStr}）`
+        : `You are on the latest version (v${appVersionStr})`;
+      $('btnDownloadUpdate').style.display = 'none';
+    } else {
+      $('updateStatusText').textContent = zh ? `当前版本：v${appVersionStr}` : `Current version: v${appVersionStr}`;
+      $('btnDownloadUpdate').style.display = 'none';
+    }
+  }
+
+  function syncV24Controls(zh) {
+    const f = settings.followers || DEFAULT_SETTINGS.followers;
+    if ($('rangeFollowers')) {
+      $('rangeFollowers').value = f.count || 0;
+      $('followersVal').textContent = String(f.count || 0);
+    }
+    if ($('rangeSpacing')) {
+      $('rangeSpacing').value = f.spacing || 64;
+      $('spacingVal').textContent = (f.spacing || 64) + 'px';
+    }
+    if ($('followersTitle')) $('followersTitle').textContent = zh ? '多宠物跟班队列' : 'Follower pets';
+    if ($('followersDesc'))
+      $('followersDesc').textContent = zh
+        ? '召唤 1~5 只软陶小跟班排成一串跟在主宠身后（0 = 关闭）'
+        : 'Extra pets queue up and trot behind your main pet (0 = off)';
+    if ($('spacingTitle')) $('spacingTitle').textContent = zh ? '跟班间距' : 'Follower spacing';
+    renderFollowerSlots(zh);
+
+    if ($('festivalTitle')) $('festivalTitle').textContent = zh ? '节日限定皮肤' : 'Festival skin';
+    if ($('festivalDesc'))
+      $('festivalDesc').textContent = zh
+        ? '按日期自动换装，或随时手动试穿 3D 软陶节日新衣与专属挂件'
+        : 'Auto by calendar date, or wear a 3D clay holiday outfit anytime';
+    if ($('optFestAuto')) $('optFestAuto').textContent = zh ? '自动（按日期）' : 'Auto (by date)';
+    if ($('optFestOff')) $('optFestOff').textContent = zh ? '关闭（日常装扮）' : 'Off (normal look)';
+    if ($('optFestSpring')) $('optFestSpring').textContent = zh ? '🧧 春节限定' : '🧧 Spring Festival';
+    if ($('optFestChristmas')) $('optFestChristmas').textContent = zh ? '🎄 圣诞限定' : '🎄 Christmas';
+    if ($('optFestHalloween')) $('optFestHalloween').textContent = zh ? '🎃 万圣限定' : '🎃 Halloween';
+    if ($('selectFestival')) $('selectFestival').value = (settings.festival && settings.festival.mode) || 'auto';
+
+    if ($('marketSourceInput'))
+      $('marketSourceInput').placeholder = zh
+        ? '添加社区宠物包索引 URL（https://.../index.json）'
+        : 'Add community index URL (https://.../index.json)';
+    if ($('btnAddMarketSource')) $('btnAddMarketSource').textContent = zh ? '添加源' : 'Add source';
+    if ($('marketNote'))
+      $('marketNote').textContent = zh
+        ? '市场宠物包采用 .catcursor 格式（也可直接在「宠物」页拖入本地图片或 .catcursor）。'
+        : 'Market packs use the .catcursor format (you can also drag-and-drop files in Pets).';
+    renderMarketSourceChips();
+
+    if (marketHandle && window.MeowMarket) {
+      marketHandle.update({
+        entries: marketEntries,
+        installedIds: window.MeowMarket.installedMarketIds(settings.customPets),
+        activePetMarketId: getActiveMarketId(),
+        lang: settings.language
+      });
+    }
+
+    syncUpdateCard(zh);
   }
 
   // ==================== WIRE EVENTS ====================
@@ -1472,6 +1857,95 @@
       patchSettings({ startWithWindows: e.target.checked })
     );
 
+    if ($('rangeFollowers')) {
+      $('rangeFollowers').addEventListener('input', (e) => {
+        const f = Object.assign({}, DEFAULT_SETTINGS.followers, settings.followers, {
+          count: Number(e.target.value)
+        });
+        patchSettings({ followers: f });
+      });
+    }
+    if ($('rangeSpacing')) {
+      $('rangeSpacing').addEventListener('input', (e) => {
+        const f = Object.assign({}, DEFAULT_SETTINGS.followers, settings.followers, {
+          spacing: Number(e.target.value)
+        });
+        patchSettings({ followers: f });
+      });
+    }
+    if ($('selectFestival')) {
+      $('selectFestival').addEventListener('change', (e) => {
+        const modeVal = e.target.value;
+        if (modeVal !== 'auto' && modeVal !== 'off' && window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
+          BUILTIN_PETS.forEach((p) => window.MeowRenderer.preloadPresetSprites(p.id, 'festival-' + modeVal));
+        }
+        patchSettings({ festival: { mode: modeVal } });
+      });
+    }
+    if ($('btnAddMarketSource')) {
+      const addSource = () => {
+        const input = $('marketSourceInput');
+        const url = (input && input.value ? input.value.trim() : '');
+        if (!url) return;
+        if (!window.MeowMarket || !window.MeowMarket.isAllowedRemoteUrl(url)) {
+          showToast(isZh() ? '请输入有效的 https:// 索引地址' : 'Please enter a valid https:// index URL');
+          return;
+        }
+        const cur = (settings.market && Array.isArray(settings.market.sources) ? settings.market.sources : []).slice();
+        if (!cur.some((s) => s && s.url === url)) {
+          cur.push({ url });
+          patchSettings({ market: { sources: cur } });
+        }
+        input.value = '';
+        refreshMarket();
+        showToast(isZh() ? '已添加社区索引源' : 'Community source added');
+      };
+      $('btnAddMarketSource').addEventListener('click', addSource);
+      if ($('marketSourceInput')) {
+        $('marketSourceInput').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') addSource();
+        });
+      }
+    }
+    if ($('toggleAutoUpdate')) {
+      $('toggleAutoUpdate').addEventListener('change', (e) => {
+        patchSettings({ autoCheckUpdates: e.target.checked });
+      });
+    }
+    if ($('btnCheckUpdate')) {
+      $('btnCheckUpdate').addEventListener('click', async () => {
+        if (!window.meowAPI || !window.meowAPI.checkUpdates) return;
+        const btn = $('btnCheckUpdate');
+        btn.disabled = true;
+        $('updateStatusText').textContent = isZh() ? '正在检查 GitHub 最新版本…' : 'Checking GitHub Releases…';
+        try {
+          const res = await window.meowAPI.checkUpdates();
+          latestUpdateInfo = res;
+          syncUpdateCard(isZh());
+          if (!res || !res.ok) {
+            showToast(
+              isZh()
+                ? `检查失败：${(res && res.error) || '网络不可用'}`
+                : `Update check failed: ${(res && res.error) || 'Network error'}`
+            );
+          } else if (res.hasUpdate) {
+            showToast(isZh() ? `发现新版本 v${res.latestVersion}！` : `New version v${res.latestVersion} available!`);
+          } else {
+            showToast(isZh() ? '当前已是最新版本' : 'You are on the latest version');
+          }
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+    if ($('btnDownloadUpdate')) {
+      $('btnDownloadUpdate').addEventListener('click', () => {
+        if (latestUpdateInfo && window.meowAPI && window.meowAPI.openReleaseUrl) {
+          window.meowAPI.openReleaseUrl(latestUpdateInfo.assetUrl || latestUpdateInfo.releaseUrl);
+        }
+      });
+    }
+
     // Hotkey recorder
     $('btnHotkey').addEventListener('click', () => {
       recordingHotkey = !recordingHotkey;
@@ -1555,6 +2029,23 @@
   }
 
   if (window.meowAPI) {
+    if (window.meowAPI.getAppVersion) {
+      window.meowAPI.getAppVersion().then((v) => {
+        if (v) {
+          appVersionStr = v;
+          syncUpdateCard(isZh());
+        }
+      });
+    }
+    if (window.meowAPI.onUpdateAvailable) {
+      window.meowAPI.onUpdateAvailable((info) => {
+        if (info && info.ok && info.hasUpdate) {
+          latestUpdateInfo = info;
+          syncUpdateCard(isZh());
+          showToast(isZh() ? `发现新版本 v${info.latestVersion}` : `Update v${info.latestVersion} available`);
+        }
+      });
+    }
     window.meowAPI.getSettings().then((loaded) => {
       if (loaded) {
         settings = Object.assign({}, DEFAULT_SETTINGS, loaded);

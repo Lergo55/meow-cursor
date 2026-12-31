@@ -3482,9 +3482,17 @@
     'crab/blue', 'crab/gold', 'capybara/latte',
     'panda/brown', 'tiger/white', 'penguin/grey', 'frog/mint', 'owl/snowy'
   ]);
+  // v2.4 Festival skins: 22 animals × 3 festivals = 66 bespoke 3D clay outfits + 66 matching 3D clay props
+  const FESTIVAL_VARIANT_IDS = ['festival-spring', 'festival-christmas', 'festival-halloween'];
+  BUILTIN_SPRITE_IDS.forEach((id) => {
+    FESTIVAL_VARIANT_IDS.forEach((f) => BUILTIN_PRESET_VARIANTS.add(id + '/' + f));
+  });
+  function isFestivalVariant(presetId) {
+    return Boolean(presetId && FESTIVAL_VARIANT_IDS.includes(presetId));
+  }
   const VARIANT_MODES = [
     'idle', 'move', 'click', 'drag', 'scroll', 'shake', 'rest',
-    'walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'walk6', 'walk7', 'walk8'
+    'walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'walk6', 'walk7', 'walk8', 'prop'
   ];
   let spriteNotifyScheduled = false;
 
@@ -3546,8 +3554,8 @@
       return { img: null, loaded: false, failed: true };
     }
     const m = SPRITE_MODES.includes(mode) ? mode : 'idle';
-    // Always use isolated root prop.png for cursor charms; use variant .webp for all 15 pet pose/walk frames
-    const useVariant = m !== 'prop' && presetId && BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId);
+    // Use isolated root prop.png for standard color variants, and festival prop.webp for festival skins!
+    const useVariant = (m !== 'prop' || isFestivalVariant(presetId)) && presetId && BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId);
     const key = useVariant ? `${petId}/${presetId}/${m}` : `${petId}/${m}`;
     let entry = spriteCache.get(key);
     if (!entry) {
@@ -3575,7 +3583,7 @@
 
   // Pre-bake crisp white die-cut outline + soft studio drop shadow ONCE per (sprite, presetId, outlineWidth) -> 40x faster rendering!
   function getBakedClaySticker(petId, spriteMode, outlineEnabled, outlineWidth, presetId) {
-    const useVariant = spriteMode !== 'prop' && presetId && BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId);
+    const useVariant = (spriteMode !== 'prop' || isFestivalVariant(presetId)) && presetId && BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId);
     const entry = getClaySprite(petId, spriteMode, useVariant ? presetId : null);
     if (!entry.loaded || !entry.img) return null;
 
@@ -3584,8 +3592,8 @@
     const cached = bakedStickerCache.get(cacheKey);
     if (cached) return cached;
 
-    // Cap cache size cleanly so memory stays tiny even across 54 color variants
-    if (bakedStickerCache.size > 680) {
+    // Cap cache size cleanly so memory stays tiny even across 120 3D clay variants + followers
+    if (bakedStickerCache.size > 960) {
       const firstKey = bakedStickerCache.keys().next().value;
       if (firstKey) bakedStickerCache.delete(firstKey);
     }
@@ -3650,12 +3658,14 @@
   let propScratchMask = null;
   let propScratchBorder = null;
 
-  function getBakedPropSticker(petId) {
+  function getBakedPropSticker(petId, presetId) {
     if (!petId) return null;
-    const entry = getClaySprite(petId, 'prop');
+    const useFest = isFestivalVariant(presetId) && BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId);
+    const cacheKey = useFest ? `${petId}/${presetId}` : petId;
+    const entry = getClaySprite(petId, 'prop', useFest ? presetId : null);
     if (!entry.loaded || !entry.img) return null;
 
-    const cached = bakedPropCache.get(petId);
+    const cached = bakedPropCache.get(cacheKey);
     if (cached) return cached;
 
     if (!propScratchMask) {
@@ -3703,7 +3713,7 @@
     octx.drawImage(propScratchBorder, 0, 0);
     octx.drawImage(entry.img, PROP_BAKE_PAD, PROP_BAKE_PAD, PROP_BAKE_SRC, PROP_BAKE_SRC);
 
-    bakedPropCache.set(petId, out);
+    bakedPropCache.set(cacheKey, out);
     return out;
   }
 
@@ -4859,8 +4869,8 @@
       const wig = opts.propWiggle || 0;
       const spin = opts.propSpin || 0;
 
-      // FAST-PATH: pre-baked 3D polymer-clay prop.png sticker (1 drawImage, zero per-frame outline loop!)
-      const bakedProp = opts.petId ? getBakedPropSticker(opts.petId) : null;
+      // FAST-PATH: pre-baked 3D polymer-clay prop.png / festival prop.webp sticker (1 drawImage, zero per-frame outline loop!)
+      const bakedProp = opts.petId ? getBakedPropSticker(opts.petId, opts.presetId) : null;
       if (bakedProp) {
         const logicalSize = 36;
         const drawDim = logicalSize * (PROP_BAKE_DIM / PROP_BAKE_SRC);
@@ -5359,6 +5369,7 @@
     preloadAllSprites,
     preloadPresetSprites,
     resolveVariantPresetId,
+    isFestivalVariant,
     onSpriteLoaded,
     colorLuminance,
     shiftColor

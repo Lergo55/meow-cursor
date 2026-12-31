@@ -13,7 +13,7 @@
     <aside class="nav-rail">
       <div class="rail-brand drag-region">
         <img class="brand-icon-img" id="brandIconImg" src="../assets/app-icon.png" alt="MeowCursor" />
-        <span class="brand-version">2.3</span>
+        <span class="brand-version">2.4</span>
       </div>
 
       <nav class="rail-nav" id="railNav" aria-label="Studio navigation">
@@ -43,6 +43,17 @@
             </svg>
           </span>
           <span class="rail-label" id="navLabelCursor">Cursor</span>
+        </button>
+
+        <button class="rail-btn" data-view="market" id="navBtnMarket" type="button">
+          <span class="rail-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/>
+              <line x1="3" x2="21" y1="6" y2="6"/>
+              <path d="M16 10a4 4 0 0 1-8 0"/>
+            </svg>
+          </span>
+          <span class="rail-label" id="navLabelMarket">Market</span>
         </button>
 
         <button class="rail-btn" data-view="general" id="navBtnGeneral" type="button">
@@ -132,6 +143,12 @@
           <div class="preset-bar" id="colorsWrap">
             <span class="preset-bar-label" id="coloursSectionLabel">Shorthair colours</span>
             <div class="preset-pills" id="colorPresets"></div>
+          </div>
+
+          <!-- v2.4 Instant 3D Clay Festival Outfit Bar (66 costumes + 66 festival 3D props!) -->
+          <div class="festival-bar" id="festivalQuickBar">
+            <span class="festival-bar-label" id="festivalQuickLabel">Festival outfit</span>
+            <div class="festival-pills" id="festivalQuickPills"></div>
           </div>
 
           <div class="animal-grid" id="animalGrid"></div>
@@ -321,6 +338,24 @@
           </div>
         </section>
 
+        <!-- ========== VIEW 3.5: COMMUNITY PET PACK MARKET ========== -->
+        <section class="view-pane" id="viewMarket">
+          <div class="market-source-card">
+            <div class="market-source-row">
+              <input
+                type="url"
+                class="market-url-input"
+                id="marketSourceInput"
+                placeholder="Add community index URL (https://.../index.json)"
+              />
+              <button class="mini-btn mini-btn-primary" id="btnAddMarketSource" type="button">Add source</button>
+            </div>
+            <div class="market-source-chips" id="marketSourceChips" style="display:none;"></div>
+          </div>
+          <div id="marketContainer"></div>
+          <p class="row-sub" id="marketNote" style="margin-top:8px;">Market packs are single-image .catcursor pets (or drag-and-drop your own in Pets).</p>
+        </section>
+
         <!-- ========== VIEW 4: GENERAL & SYSTEM ========== -->
         <section class="view-pane" id="viewGeneral">
           <div class="studio-card">
@@ -376,6 +411,65 @@
             </div>
           </div>
 
+          <div class="studio-card">
+            <div class="slider-box" style="margin-bottom: 10px;">
+              <div class="slider-header">
+                <span class="section-label" id="followersTitle">Follower pets</span>
+                <span class="slider-val" id="followersVal">0</span>
+              </div>
+              <input type="range" class="range-input" id="rangeFollowers" min="0" max="5" step="1" value="0" />
+              <div class="row-sub" id="followersDesc" style="margin-top:4px;">Extra pets queue up and trot behind your main pet (0 = off)</div>
+            </div>
+
+            <div class="follower-slots-grid" id="followerSlotsGrid" style="display:none;"></div>
+
+            <div class="slider-box" style="margin-bottom: 14px;">
+              <div class="slider-header">
+                <span class="section-label" id="spacingTitle">Follower spacing</span>
+                <span class="slider-val" id="spacingVal">64px</span>
+              </div>
+              <input type="range" class="range-input" id="rangeSpacing" min="44" max="120" step="4" value="64" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="row-title" id="festivalTitle">Festival skin</div>
+                <div class="row-sub" id="festivalDesc">Auto by calendar date, or wear a 3D clay holiday outfit anytime</div>
+              </div>
+              <select id="selectFestival" class="studio-select">
+                <option value="auto" id="optFestAuto">Auto (by date)</option>
+                <option value="off" id="optFestOff">Off</option>
+                <option value="spring" id="optFestSpring">🧧 Spring Festival</option>
+                <option value="christmas" id="optFestChristmas">🎄 Christmas</option>
+                <option value="halloween" id="optFestHalloween">🎃 Halloween</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="studio-card">
+            <div class="setting-row">
+              <div>
+                <div class="row-title" id="updateTitle">Updates</div>
+                <div class="row-sub" id="updateStatusText">Current version: v2.4.0</div>
+              </div>
+              <div class="update-actions">
+                <button class="mini-btn" id="btnCheckUpdate" type="button">Check for updates</button>
+                <button class="update-dl-btn" id="btnDownloadUpdate" type="button" style="display:none;">Download</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="row-title" id="autoUpdateTitle">Auto-check on startup</div>
+                <div class="row-sub" id="autoUpdateDesc">Off by default so MeowCursor stays 100% offline unless enabled</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleAutoUpdate" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
           <div class="studio-card safety-card">
             <div class="safety-info">
               <div class="row-title" id="safetyTitle">System cursor safety</div>
@@ -387,8 +481,8 @@
           <div class="about-banner">
             <img class="about-icon" src="../assets/app-icon.png" alt="MeowCursor" />
             <div class="about-text">
-              <div class="about-title">MeowCursor Studio <span class="about-ver">v2.3.1</span></div>
-              <div class="about-sub" id="aboutSub">100% offline · MIT Open Source · 22 3D Clay Pets · Win / macOS / Linux</div>
+              <div class="about-title">MeowCursor Studio <span class="about-ver">v2.4.0</span></div>
+              <div class="about-sub" id="aboutSub">100% offline · MIT Open Source · 22 3D Clay Pets · 120 Looks · Win / macOS / Linux</div>
             </div>
           </div>
         </section>
@@ -419,6 +513,9 @@
   <script src="../shared/soundEngine.js"></script>
   <script src="../shared/petRenderer.js"></script>
   <script src="../shared/stateMachine.js"></script>
+  <script src="../shared/festival.js"></script>
+  <script src="../shared/market.js"></script>
+  <script src="./market-ui.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows, macOS &amp; Linux (v2.3.1)</strong>
+  <strong>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows, macOS &amp; Linux (v2.4.0)</strong>
 </p>
 
 <p align="center">
@@ -20,6 +20,12 @@
 
 ## ✨ Features
 
+- **66 3D Clay Festival Outfits &amp; 66 Matching Holiday Props (`v2.4` New)**:
+  - Every one of the 22 animals now includes full 16-frame sculpted 3D polymer-clay costumes + matching 3D clay cursor props for **🧧 Spring Festival** (lion-dance hats, Tang suits &amp; red lanterns/gold ingots), **🎄 Christmas** (Santa hats, knit sweaters &amp; gift boxes), and **🎃 Halloween** (pumpkin hats, wizard capes &amp; glowing jack-o'-lanterns) — triggered automatically by calendar date or worn anytime in one click (`120` total 3D clay looks · `1,888` sprites!).
+- **Multi-Pet Follower Parade (`v2.4` New)**:
+  - Summon **1 to 5 extra clay companions** (pick any species per slot!) to queue up and trot behind your main pet along an arc-length breadcrumb trail with centrifugal corner sway, anti-overlap physics, staggered `Zzz` naps, and synchronized festival outfits.
+- **Community Pet Pack Market &amp; Privacy-First Update Checker (`v2.4` New)**:
+  - Browse, search, and one-click install `.catcursor` pet packs in the new **Market** tab (supports bundled packs and custom `https://` community index feeds), plus check for new GitHub Releases in **System** settings (**100% offline / zero network calls by default** unless requested).
 - **Automatic System Language Detection (English Default + Chinese)**:
   - Automatically follows your OS locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE`, and system locale): **defaults to English** worldwide and displays **Chinese** automatically on `zh_*` systems — with an instant one-click language toggle in the sidebar and System settings.
 - **Redesigned 3-Column Studio UI (MeowCursor Studio)**:
@@ -61,6 +67,15 @@
 </p>
 
 <p align="center">
+  <img src="docs/preview-festival.png" alt="66 3D Clay Festival Outfits & Matching Holiday Props" width="780" />
+</p>
+
+<p align="center">
+  <img src="docs/preview-market-en.png" alt="Community Pet Pack Market View" width="385" />
+  <img src="docs/preview-system-en.png" alt="Multi-Pet Follower Parade & System Settings View" width="385" />
+</p>
+
+<p align="center">
   <img src="docs/preview-actions-en.png" alt="Actions & 22 Signature Interactions View" width="385" />
   <img src="docs/preview-settings-en.png" alt="Cursor & Display Settings View" width="385" />
 </p>
@@ -74,9 +89,9 @@ Grab the latest package for your OS from **[GitHub Releases](https://github.com/
 
 | Platform | Package | How to Run |
 | --- | --- | --- |
-| **Linux (x86_64 / amd64)** | `MeowCursor-2.3.1-Linux-x86_64.AppImage` / `MeowCursor-2.3.1-Linux-amd64.deb` | `chmod +x MeowCursor-*.AppImage && ./MeowCursor-*.AppImage` or `sudo apt install ./MeowCursor-*.deb` |
-| **Windows (x64)** | `MeowCursor-2.3.1-Portable.exe` | Double-click directly — portable single-file executable, no install needed |
-| **macOS (Apple Silicon / Intel)** | `MeowCursor-2.3.1-macOS-arm64.dmg` / `x64.dmg` | Drag to **Applications**. For unsigned open-source builds, run `xattr -cr /Applications/MeowCursor.app` if Gatekeeper warns |
+| **Linux (x86_64 / amd64)** | `MeowCursor-2.4.0-Linux-x86_64.AppImage` / `MeowCursor-2.4.0-Linux-amd64.deb` | `chmod +x MeowCursor-*.AppImage && ./MeowCursor-*.AppImage` or `sudo apt install ./MeowCursor-*.deb` |
+| **Windows (x64)** | `MeowCursor-2.4.0-Portable.exe` | Double-click directly — portable single-file executable, no install needed |
+| **macOS (Apple Silicon / Intel)** | `MeowCursor-2.4.0-macOS-arm64.dmg` / `x64.dmg` | Drag to **Applications**. For unsigned open-source builds, run `xattr -cr /Applications/MeowCursor.app` if Gatekeeper warns |
 
 ### 🛡️ First-Time Launch Guide (Unsigned Open-Source Builds)
 
@@ -116,13 +131,14 @@ npm run build:mac     # macOS arm64 + x64 DMG & ZIP
 
 ---
 
-## 🗺️ Roadmap (v2.4 — Next Up)
+## 🗺️ Roadmap
 
-- [ ] **In-App Auto-Updater**: Seamless background update checks via GitHub Releases
-- [ ] **Open-Source Code Signing**: Official signed builds so Windows SmartScreen & macOS Gatekeeper launch without prompts
-- [ ] **Community Pet Pack Marketplace**: Browse, share, and install `.catcursor` community pets in one click
-- [ ] **Multi-Pet Squad / Parade**: Have multiple tiny clay companions trot after your cursor in a lively parade
-- [ ] **Seasonal & Holiday Skins**: Festive hats, scarves, and themed props (New Year, Spring Festival, Halloween, Winter Holidays)
+- [x] **Seasonal &amp; Holiday Skins (`v2.4`)**: 66 sculpted 3D clay Spring Festival, Christmas &amp; Halloween outfits + 66 matching 3D holiday props
+- [x] **Multi-Pet Squad / Parade (`v2.4`)**: 1–5 customizable follower pets with breadcrumb-trail physics &amp; staggered naps
+- [x] **Community Pet Pack Marketplace (`v2.4`)**: Built-in `.catcursor` Market tab with HTTPS community feed support
+- [x] **In-App Update Checker &amp; CI Signing Pipeline (`v2.4`)**: Privacy-first GitHub Releases update checker &amp; automated CI signing secret support
+- [ ] **Multi-Frame Community `.catcursor` v2 Format**: Custom 8-frame walk cycles for community-authored pet packs
+- [ ] **Official Open-Source Code Signing Certificate**: Zero-prompt SmartScreen &amp; Gatekeeper launches
 
 Have an idea, custom `.catcursor` pet to share, or species request? Join **[GitHub Discussions](https://github.com/Lergo55/meow-cursor/discussions)**!
 

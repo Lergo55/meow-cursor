@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>免费、开源、100% 本地离线运行的跨平台 3D 软陶动态宠物指针应用（v2.3.1 · Windows / macOS / Linux）</strong><br/>
+  <strong>免费、开源、100% 本地离线运行的跨平台 3D 软陶动态宠物指针应用（v2.4.0 · Windows / macOS / Linux）</strong><br/>
   <em>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows, macOS &amp; Linux</em>
 </p>
 
@@ -21,6 +21,12 @@
 
 ## ✨ 特性亮点
 
+- **66 套 3D 软陶节日限定装扮 + 66 款节日 3D 专属道具（`v2.4` 新增 · 共 120 款造型 / 1,888 张精灵帧）**：
+  - 全部 22 只小动物均新增一体成型的 **🧧 春节**（醒狮帽唐装 + 红灯笼金元宝）、**🎄 圣诞**（圣诞帽毛衣 + 圣诞礼盒）与 **🎃 万圣节**（南瓜帽巫师披风 + 发光南瓜灯）16 帧完整步态模型与专属节日道具指针！支持按日历日期自动换装，也可在宠物页一键常驻试穿。
+- **多宠物跟班队列（`v2.4` 新增）**：
+  - 支持召唤 **1~5 只自选跟班小动物** 排成一串跟在主宠身后小跑！采用弧长面包屑轨迹追踪、弯道离心摆动弹簧、防重叠位置约束与错峰打盹 `Zzz`，开启节日装扮时全队同步换新衣。
+- **社区宠物包市场 &amp; 隐私优先更新检查（`v2.4` 新增）**：
+  - 新增独立「市场」栏，支持一键预览安装 `.catcursor` 宠物包并可添加自定义 `https://` 社区索引源；「设置」页新增版本检查按钮与可选启动检查开关（**默认关闭，保持 100% 离线零联网**）。
 - **自动识别系统语言（英文默认回退 + 中文自动适配）**：
   - 自动遵循系统语言环境（`LC_ALL` / `LC_MESSAGES` / `LANG` / `LANGUAGE` 与系统区域设置）：中文系统环境默认显示**简体中文**，非中文环境默认回退显示**英文**，随时可在左下角一键切换中/英界面。
 - **全新三栏「软陶工坊」工作室界面（MeowCursor Studio）**：
@@ -57,6 +63,15 @@
 </p>
 
 <p align="center">
+  <img src="docs/preview-festival.png" alt="66 套 3D 软陶节日装扮与专属节日挂件" width="780" />
+</p>
+
+<p align="center">
+  <img src="docs/preview-market.png" alt="社区宠物包市场面板" width="385" />
+  <img src="docs/preview-system-en.png" alt="多宠物跟班编队与系统设置" width="385" />
+</p>
+
+<p align="center">
   <img src="docs/preview-actions.png" alt="动作与 22 套专属互动面板" width="385" />
   <img src="docs/preview-settings.png" alt="指针与显示设置面板" width="385" />
 </p>
@@ -70,9 +85,9 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| **Windows (x64)** | `MeowCursor-2.3.1-Portable.exe` | 绿色单文件免安装，双击即用 |
-| **macOS (Apple Silicon / Intel)** | `MeowCursor-2.3.1-macOS-arm64.dmg` / `x64.dmg` | 拖入 Applications 打开；未签名开源版首次打开可执行 `xattr -cr /Applications/MeowCursor.app` |
-| **Linux (x86_64 / amd64)** | `MeowCursor-2.3.1-Linux-x86_64.AppImage` / `MeowCursor-2.3.1-Linux-amd64.deb` | `chmod +x *.AppImage && ./MeowCursor-*.AppImage` 或 `sudo apt install ./MeowCursor-*.deb` |
+| **Windows (x64)** | `MeowCursor-2.4.0-Portable.exe` | 绿色单文件免安装，双击即用 |
+| **macOS (Apple Silicon / Intel)** | `MeowCursor-2.4.0-macOS-arm64.dmg` / `x64.dmg` | 拖入 Applications 打开；未签名开源版首次打开可执行 `xattr -cr /Applications/MeowCursor.app` |
+| **Linux (x86_64 / amd64)** | `MeowCursor-2.4.0-Linux-x86_64.AppImage` / `MeowCursor-2.4.0-Linux-amd64.deb` | `chmod +x *.AppImage && ./MeowCursor-*.AppImage` 或 `sudo apt install ./MeowCursor-*.deb` |
 
 ### 🛡️ 首次打开系统拦截放行指引（开源未签名版）
 
@@ -109,13 +124,14 @@ npm run build:linux   # Linux x64 AppImage & DEB
 
 ---
 
-## 🗺️ 下一版路线图（v2.4 规划中）
+## 🗺️ 路线图（Roadmap）
 
-- [ ] **应用内自动更新**：基于 GitHub Releases 一键检查与平滑升级
-- [ ] **开源代码签名**：接入开源免费代码签名证书，消除系统首次打开拦截弹窗
-- [ ] **社区宠物包市场**：内置 `.catcursor` 社区创意工坊，一键预览、下载与分享玩家自制萌宠
-- [ ] **多宠物跟班队列**：支持召唤多只软陶小动物排成小队跟在指针后面一起跑
-- [ ] **节日限定皮肤**：春节、圣诞、万圣节等限定小帽子、围巾与主题道具
+- [x] **节日限定皮肤（`v2.4` 已上线）**：66 套春节、圣诞、万圣节一体成型 3D 软陶新衣 + 66 款专属节日 3D 道具
+- [x] **多宠物跟班队列（`v2.4` 已上线）**：1~5 只自选软陶小跟班轨迹跟随、离心摆动与错峰打盹
+- [x] **社区宠物包市场（`v2.4` 已上线）**：内置 `.catcursor` 市场面板，支持本地包与远程 `https://` 社区索引订阅
+- [x] **应用内更新检查与 CI 签名管线（`v2.4` 已上线）**：隐私优先一键检查 GitHub Releases 更新 + Actions 签名证书兼容
+- [ ] **多帧精灵社区包格式（`.catcursor` v2）**：支持玩家自定义完整 8 帧跑动步态宠物包
+- [ ] **接入开源代码签名证书**：彻底消除首次启动的系统安全确认弹窗
 
 欢迎前往 **[GitHub Discussions 社区讨论区](https://github.com/Lergo55/meow-cursor/discussions)** 分享你导入的自定义宠物包或许愿新动物！
 

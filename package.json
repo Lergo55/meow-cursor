@@ -1,7 +1,7 @@
 {
   "name": "meow-cursor",
-  "version": "2.3.1",
-  "description": "Free, offline, open-source 3D polymer-clay animated desktop pet cursor companion for Windows, macOS & Linux — 22 animals, 54 official 3D clay looks, 8-frame running claymation, 22 bespoke 3D clay props, 22 signature cursor interactions & synthesized sounds.",
+  "version": "2.4.0",
+  "description": "Free, offline, open-source 3D polymer-clay animated desktop pet cursor companion for Windows, macOS & Linux — 22 animals, 120 3D clay looks (incl. Spring/Christmas/Halloween skins), multi-pet follower parade, community pet pack market & bespoke 3D props.",
   "author": "Lergo55",
   "license": "MIT",
   "homepage": "https://github.com/Lergo55/meow-cursor",
@@ -17,6 +17,7 @@
     "build:win": "npm run build:hook && npm run build:icon && electron-builder --win portable",
     "build:mac": "npm run build:hook && npm run build:icon && electron-builder --mac",
     "build:linux": "npm run build:hook && npm run build:icon && electron-builder --linux",
+    "test": "node --test tests/*.test.js",
     "start": "electron .",
     "dev": "electron . --dev"
   },
@@ -40,6 +41,10 @@
       {
         "from": "presets",
         "to": "presets"
+      },
+      {
+        "from": "market-samples",
+        "to": "market-samples"
       }
     ],
     "win": {
