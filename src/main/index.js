@@ -14,7 +14,7 @@ const {
   shell
 } = require('electron');
 
-const { DEFAULT_SETTINGS } = require('../shared/config');
+const { DEFAULT_SETTINGS, detectSystemLanguage } = require('../shared/config');
 const { createCatIconPng } = require('./trayIcon');
 
 const IS_WIN = process.platform === 'win32';
@@ -51,12 +51,49 @@ function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
 }
 
+function getInitialSystemLanguage() {
+  let osLocale = '';
+  try {
+    if (typeof app.getPreferredSystemLanguages === 'function') {
+      const langs = app.getPreferredSystemLanguages();
+      if (Array.isArray(langs) && langs.length > 0 && langs[0]) {
+        osLocale = langs[0];
+      }
+    }
+    if (!osLocale && typeof app.getLocale === 'function') {
+      osLocale = app.getLocale();
+    }
+  } catch (_) {
+    try {
+      osLocale = app.getLocale();
+    } catch (__) {}
+  }
+  return detectSystemLanguage(process.env, osLocale);
+}
+
 function loadSettings() {
+  const detectedLang = getInitialSystemLanguage();
+  settings = Object.assign({}, DEFAULT_SETTINGS, {
+    language: detectedLang,
+    languageManual: false,
+    actions: Object.assign({}, DEFAULT_SETTINGS.actions),
+    specialActions: Object.assign({}, DEFAULT_SETTINGS.specialActions)
+  });
+
   try {
     const file = getSettingsPath();
     if (fs.existsSync(file)) {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const validSaved = raw && (raw.language === 'zh' || raw.language === 'en');
+      // Respect explicit user choice; migrate legacy v2.3.0 configs that manually switched to 'en',
+      // while allowing non-manual configs to follow LC_ALL / LC_MESSAGES / LANG / OS locale cleanly.
+      const isManual =
+        raw && (raw.languageManual === true || (raw.languageManual === undefined && raw.language === 'en'));
+      const resolvedLang = isManual && validSaved ? raw.language : detectedLang;
+
       settings = Object.assign({}, DEFAULT_SETTINGS, raw, {
+        language: resolvedLang,
+        languageManual: !!isManual,
         actions: Object.assign({}, DEFAULT_SETTINGS.actions, raw.actions || {}),
         specialActions: Object.assign({}, DEFAULT_SETTINGS.specialActions, raw.specialActions || {})
       });
@@ -556,7 +593,7 @@ function openMacAccessibilitySettings() {
 
 function updateTrayMenu() {
   if (!tray) return;
-  const zh = settings.language !== 'en';
+  const zh = settings.language === 'zh';
   tray.setImage(buildTrayIcon(!settings.enabled));
   tray.setToolTip(
     zh

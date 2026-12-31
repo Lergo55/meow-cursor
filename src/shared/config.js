@@ -2,7 +2,8 @@
 
 const DEFAULT_SETTINGS = {
   enabled: true,
-  language: 'zh', // 'zh' | 'en'
+  language: 'en', // 'en' | 'zh' (auto-detected from LC_ALL / LC_MESSAGES / LANG / OS locale on startup; falls back to 'en')
+  languageManual: false, // Becomes true once the user explicitly picks a language in the UI
   animalId: 'shorthair',
   customPets: [], // Array of imported .catcursor or image pet objects
 
@@ -148,7 +149,7 @@ const I18N = {
     hotkeyDesc: '一键暂停/恢复（开会或游戏前很方便）',
     hotkeyRecording: '请按下组合键...',
     languageTitle: '界面语言',
-    languageDesc: '切换中文或 English',
+    languageDesc: '切换中文或 English（默认跟随系统语言，非中文环境显示英文）',
     restoreCursorBtn: '立即恢复系统指针',
     stageHint: '在舞台上移动、点击、滚轮或快速晃动即可预览互动',
     importSuccess: '已导入自定义宠物',
@@ -255,7 +256,7 @@ const I18N = {
     hotkeyDesc: 'Turns it on and off instantly',
     hotkeyRecording: 'Press shortcut...',
     languageTitle: 'Language',
-    languageDesc: 'Switch between Chinese and English',
+    languageDesc: 'Switch between English and Chinese (auto-detects system locale by default)',
     restoreCursorBtn: 'Restore OS cursor now',
     stageHint: 'Move, click, scroll, or shake on the stage to preview',
     importSuccess: 'Imported custom pet',
@@ -285,8 +286,52 @@ const I18N = {
   }
 };
 
+function normalizeLocaleTag(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  // LANGUAGE may be a colon-separated priority list such as "zh_CN:en_US"
+  const first = trimmed
+    .split(':')
+    .map((s) => s.trim())
+    .find(Boolean);
+  return first ? first.toLowerCase() : '';
+}
+
+function isChineseLocale(raw) {
+  const tag = normalizeLocaleTag(raw);
+  if (!tag) return false;
+  return tag === 'zh' || tag.startsWith('zh_') || tag.startsWith('zh-') || tag.startsWith('zh.');
+}
+
+// Auto-detect UI language following POSIX locale precedence (LC_ALL -> LC_MESSAGES -> LANG -> LANGUAGE),
+// then OS/Electron locale. Returns 'zh' for Chinese locales and falls back to 'en' everywhere else.
+function detectSystemLanguage(env, osLocale) {
+  const e = env || (typeof process !== 'undefined' && process && process.env) || {};
+  const posixKeys = ['LC_ALL', 'LC_MESSAGES', 'LANG', 'LANGUAGE'];
+  for (const key of posixKeys) {
+    const val = e[key];
+    if (val && typeof val === 'string' && val.trim()) {
+      const tag = normalizeLocaleTag(val);
+      if (!tag) continue;
+      if (tag === 'c' || tag === 'posix' || tag.startsWith('c.') || tag.startsWith('posix.')) {
+        return 'en';
+      }
+      return isChineseLocale(tag) ? 'zh' : 'en';
+    }
+  }
+  if (osLocale && typeof osLocale === 'string' && osLocale.trim()) {
+    return isChineseLocale(osLocale) ? 'zh' : 'en';
+  }
+  try {
+    const intlLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+    if (intlLocale) return isChineseLocale(intlLocale) ? 'zh' : 'en';
+  } catch (_) {}
+  return 'en';
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { DEFAULT_SETTINGS, I18N };
+  module.exports = { DEFAULT_SETTINGS, I18N, detectSystemLanguage, isChineseLocale };
 } else if (typeof window !== 'undefined') {
-  window.MeowConfig = { DEFAULT_SETTINGS, I18N };
+  window.MeowConfig = { DEFAULT_SETTINGS, I18N, detectSystemLanguage, isChineseLocale };
 }

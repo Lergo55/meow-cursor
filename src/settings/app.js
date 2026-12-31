@@ -67,11 +67,11 @@
   const $ = (id) => document.getElementById(id);
 
   function t() {
-    return I18N[settings.language] || I18N.zh;
+    return I18N[settings.language] || I18N.en;
   }
 
   function isZh() {
-    return settings.language !== 'en';
+    return settings.language === 'zh';
   }
 
   function petDisplayName(pet) {
@@ -131,8 +131,8 @@
         sub: zh ? `${count} 只 3D 软陶萌宠 · 一宠一物专属挂件` : `${count} studio 3D clay pets with matching cursor charms`
       },
       actions: {
-        title: zh ? '动作与专属互动' : 'Actions & Signature Moves',
-        sub: zh ? '9 种桌面状态 + 22 套动物习性专属互动' : '9 desktop states + 22 per-pet signature cursor interactions'
+        title: zh ? '动作与专属互动' : 'Actions & Moves',
+        sub: zh ? '9 种桌面状态 + 22 套动物习性专属互动' : '9 desktop states · 22 per-pet signature moves'
       },
       cursor: {
         title: zh ? '指针与显示' : 'Cursor & Display',
@@ -543,6 +543,7 @@
   function syncUI() {
     const dict = t();
     const zh = isZh();
+    document.documentElement.lang = zh ? 'zh-CN' : 'en';
     const pet = getPetById(settings.animalId, settings.customPets);
     const pName = petDisplayName(pet);
     const spDef =
@@ -1412,10 +1413,10 @@
     });
 
     $('btnLang').addEventListener('click', () => {
-      patchSettings({ language: settings.language === 'zh' ? 'en' : 'zh' });
+      patchSettings({ language: settings.language === 'zh' ? 'en' : 'zh', languageManual: true });
     });
     document.querySelectorAll('.lang-opt').forEach((btn) => {
-      btn.addEventListener('click', () => patchSettings({ language: btn.dataset.lang }));
+      btn.addEventListener('click', () => patchSettings({ language: btn.dataset.lang, languageManual: true }));
     });
 
     $('btnMinimize').addEventListener('click', () => window.meowAPI && window.meowAPI.minimizeWindow());

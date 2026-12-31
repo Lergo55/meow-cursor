@@ -1,46 +1,52 @@
 # MeowCursor 🐾
 
 <p align="center">
-  <strong><a href="README.md">简体中文</a> · <a href="README_EN.md">English</a></strong>
+  <strong><a href="README.md">English</a> · <a href="README_ZH.md">简体中文</a></strong>
 </p>
 
 <p align="center">
-  <strong>免费、开源、100% 本地离线运行的跨平台 3D 软陶动态宠物指针应用（v2.3 · Windows / macOS / Linux）</strong><br/>
-  <em>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows, macOS &amp; Linux</em>
+  <strong>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows, macOS &amp; Linux (v2.3.1)</strong>
 </p>
 
 <p align="center">
-  <img src="docs/preview-home.png" alt="MeowCursor v2.3 Studio Atelier" width="780" />
+  <img src="docs/preview-home-en.png" alt="MeowCursor Studio — 3D Polymer-Clay Desktop Pet Cursor" width="780" />
 </p>
 
 ---
 
-## ✨ 特性亮点 · Highlights
+## ✨ Features
 
-- **全新三栏「软陶工坊」工作室界面（MeowCursor Studio）**：
-  - 左侧 74px 导航轨（宠物 / 动作 / 指针 / 设置）+ 常驻 3D 陶瓷底座互动舞台 + 右侧宽敞工坊面板，切换任意页面均可实时预览宠物与专属道具反馈，彻底告别反复开关侧边抽屉。
-- **22 只 3D 软陶小动物 × 54 套官方 3D 软陶配色（832 张高清精灵帧）**：
-  - 每只动物内置 7 种核心姿态 + 8 帧连续生物步态跑动循环 + 1 张独立 3D 软陶专属道具，**全部 54 款官方配色**（奶牛猫、蓝猫、雪白猫、美短银、三色柯基、黑柴、白柴、北极狐、耳廓狐、棕色熊猫、白虎、薄荷蛙、雪鸮等）均为独立 3D 软陶精灵组，配合预烘焙模切贴纸缓存与脏矩形刷新（`0.018 ms/帧`），零撕裂、零穿帮、丝滑锁帧。
-  - **猫咪 Cats**：短毛黑猫、大橘猫、三花猫、暹罗猫
-  - **狗狗 Dogs**：小柯基、柴犬、斑点狗
-  - **蜘蛛 Spiders**：小跳蛛、毛绒蜘蛛
-  - **小宠 Small pets**：小仓鼠、垂耳兔、小黄鸭、小刺猬
-  - **野生 Wild**：小熊猫、小狐狸、小螃蟹、水豚卡皮（头顶橘子）、大熊猫、小老虎、小企鹅、小青蛙、猫头鹰
-- **22 款一宠一物实拍 3D 软陶专属道具指针**：
-  - **月亮铃铛**（黑猫）、**小鱼干**（大橘）、**招财金币**（三花）、**蓝宝石**（暹罗）、**爱心面包**（柯基）、**红围巾**（柴犬）、**小骨头**（斑点狗）、**放大镜**（跳蛛）、**粉毛线球**（毛绒蜘蛛）、**葵花籽**（仓鼠）、**胡萝卜**（垂耳兔）、**游泳圈**（小黄鸭）、**小苹果**（小刺猬）、**嫩竹叶**（小熊猫）、**红枫叶**（小狐狸）、**大珍珠**（螃蟹）、**温泉毛巾**（水豚）、**竹笋**（大熊猫）、**小肉排**（小老虎）、**小雪球**（小企鹅）、**荷叶**（小青蛙）、**小星星**（猫头鹰）。
-  - 点击或闲置互动触发对应专属粒子特效与 Web Audio 音效；同时保留 **猫爪印**、**小圆点** 与 **系统原指针** 模式。
-- **22 套动物习性专属光标互动（总开关 + 逐只独立开关）**：
-  - 按真实习性响应光标（静止靠近、快速划过、闲置主动触发，且**点击宠物本体即可立刻触发**）：黑猫扑光标、橘猫翻滚抱扑、三花伸爪勾拍、暹罗蹭铃铛、柯基扭屁股拱、柴犬飞机耳扑、斑点狗追咬摇尾、跳蛛吊丝跳扑、毛绒蛛织网拉光标、仓鼠塞颊囊、垂耳兔蹬腿后跳、小黄鸭啄水花、小刺猬蜷刺球滚、小熊猫举爪投降扑、狐狸扑雪式扎扑、螃蟹钳夹、水豚蹭光标泡澡、大熊猫抱竹笋打滚、小老虎虎扑光标、小企鹅肚皮滑行、小青蛙舌头粘光标、猫头鹰歪头盯光标。
-- **9 种完整桌面互动状态**：🐾 移动 · 🖐️ 点击 · 🧲 拖拽（拎颈摆荡）· 🌀 滚轮 · 💫 晃动 · 💤 休息 · 🔊 音量键 · 🎾 玩道具 · ✨ 专属互动。
-- **Windows · macOS · Linux 全平台支持 & 隐私零采集**：
-  - **Windows 10 / 11**：原生 Win32 低级钩子（`win-hook.exe`），完整覆盖屏幕底边并在 **任务栏、开始菜单与右键菜单** 上方置顶不遮挡；独立看门狗进程确保系统指针永不丢失。
-  - **macOS 11+（Apple Silicon & Intel）**：原生 Objective-C 通用二进制助手（`mac-hook`），支持全屏应用与多桌面（Spaces）悬浮显示、Retina `@2x` 菜单栏图标与自动隐藏 Dock；未授权辅助功能时平滑降级到 60Hz 光标跟随。
-  - **Linux（X11 / XWayland + Wayland 降级）**：原生 C 助手（`linux-hook`，`XInput2` + `XFixes`），支持 XDG 开机自启；纯 Wayland 会话自动平滑降级到 60Hz 跟随。
-  - **截屏 / 录屏 / 屏幕共享默认自动隐藏**，**100% 离线零采集**（无账号、无联网、无广告、不记录打字输入）。
+- **Automatic System Language Detection (English Default + Chinese)**:
+  - Automatically follows your OS locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE`, and system locale): **defaults to English** worldwide and displays **Chinese** automatically on `zh_*` systems — with an instant one-click language toggle in the sidebar and System settings.
+- **Redesigned 3-Column Studio UI (MeowCursor Studio)**:
+  - Sleek left navigation rail (*Pets / Actions / Cursor / System*), a **persistent live 3D ceramic pedestal stage** so every click previews immediately, and a spacious right-hand atelier panel with a zero-scroll official color preset bar.
+- **22 Studio 3D Polymer-Clay Animals × 54 Official 3D Clay Looks (`832` Sprites)**:
+  - Every animal ships with 7 core poses + an 8-frame biological running gait + 1 isolated 3D clay cursor prop, plus **32 extra full 3D clay color variant sets** (Tuxedo Cat, Russian Blue, Snow Cat, Silver Tabby, Tricolor Corgi, Black & Tan / Cream Shiba, Arctic & Fennec Fox, Brown Panda, White Tiger, Ocean & Gold Crab, Mint Frog, Snowy Owl, and more).
+  - Pre-baked die-cut vinyl sticker caching and dirty-rectangle canvas compositing (`~0.018 ms/frame`) keep motion silky-smooth at 60–144Hz with minimal CPU usage.
+  - **Cats**: Shorthair, Orange Tabby, Calico, Siamese
+  - **Dogs**: Corgi, Shiba Inu, Dalmatian
+  - **Spiders**: Jumping Spider, Fuzzy Spider
+  - **Small pets**: Hamster, Bunny, Duckling, Hedgehog
+  - **Wild**: Red Panda, Fox, Crab, Capybara, Giant Panda, Tiger Cub, Penguin, Frog, Owl
+- **22 Bespoke Die-Cut 3D Clay Cursor Props**:
+  - Every animal pairs with its own silhouette-matched 3D clay charm and tailored physics/VFX/audio: Moon Bell, Fish Treat, Gold Coin, Sapphire, Heart Bread, Red Scarf, Dog Bone, Magnifier, Yarn Ball, Sunflower Seed, Carrot, Swim Ring, Apple, Bamboo Leaf, Maple Leaf, Pearl, Onsen Towel, Bamboo Shoot, Meat, Snowball, Lotus Leaf, and Star.
+  - Also supports **Paw Print**, **Minimal Dot**, and **Keep System Pointer** modes.
+- **22 Signature Per-Pet Cursor Interactions (Master + Individual Toggles)**:
+  - Each species reacts to your cursor in character (when resting nearby, sweeping past quickly, proactively while idle, or **instantly when clicking the pet's body**): Cursor Pounce, Roll & Hug, Hook Swat, Bell Nuzzle, Butt Wiggle, Airplane-Ear Pounce, Chase & Nip, Jump Pounce, Web Pull, Cheek Stuffing, Kick & Hop Back, Peck, Stand & Wave, Snow Pounce, Claw Snap, Soak & Nuzzle, Curl & Roll, Bamboo Roll, Tiger Pounce, Belly Slide, Tongue Snap, and Head Tilt Stare.
+- **9 Interactive Desktop States**:
+  - 🐾 **Move** · 🖐️ **Click** · 🧲 **Drag** (scruff dangle with spring swing) · 🌀 **Scroll** (curls into a rolling clay ball) · 💫 **Shake** (belly-up dizzy stars) · 💤 **Rest** (naps with `Zzz`) · 🔊 **Volume Keys** · 🎾 **Toy Play** · ✨ **Signature Move**.
+- **True Cross-Platform Architecture (Windows · macOS · Linux)**:
+  - **Linux (AppImage & DEB — X11 / XWayland + Wayland fallback)**: Native C helper (`linux-hook`, `XInput2` + `XFixesHideCursor` with automatic cursor restoration on exit), XDG autostart (`~/.config/autostart/meowcursor.desktop`), and automatic 60Hz cursor-following fallback on pure Wayland.
+  - **Windows 10 / 11**: Native Win32 low-level hook (`win-hook.exe`) with full-monitor bounds & active `Shell_TrayWnd` Z-order protection so pets stay cleanly visible **above the Windows Taskbar, Start Menu, and right-click context menus**; watchdog guarantees instant OS cursor restoration on exit or crash.
+  - **macOS 11+ (Apple Silicon & Intel)**: Native universal Objective-C helper (`mac-hook`, `CGEventTap` + `CGDisplayHideCursor`), floating cleanly over full-screen apps & Spaces with a Retina `@2x` menu bar icon and auto-hiding Dock icon; smoothly falls back to 60Hz cursor tracking if Accessibility hasn't been granted yet.
+- **Privacy-First & 100% Offline**:
+  - **Hidden in screenshots, screen recordings, and screen shares by default** (`WDA_EXCLUDEFROMCAPTURE` on Windows / `NSWindowSharingNone` on macOS — toggleable in Cursor settings).
+  - Zero telemetry, zero network calls, zero ads, and never logs typed keys (only detects media volume keys).
+- **Custom Pets & Studio Extras**: Drag-and-drop `.catcursor`, `.png`, `.webp`, or `.gif` custom pets, synthesized offline Web Audio animal voices, multi-monitor mixed-DPI support, and global hotkey (`Alt + Shift + C`).
 
 ---
 
-## 🖼️ 预览 · Gallery
+## 🖼️ Gallery
 
 <p align="center">
   <img src="docs/preview-animals.png" alt="All 22 Built-in 3D Clay Animals & Exclusive Props" width="780" />
@@ -51,64 +57,61 @@
 </p>
 
 <p align="center">
-  <img src="docs/preview-actions.png" alt="Actions & 22 Signature Interactions View" width="385" />
-  <img src="docs/preview-settings.png" alt="Cursor & Display Settings View" width="385" />
+  <img src="docs/preview-actions-en.png" alt="Actions & 22 Signature Interactions View" width="385" />
+  <img src="docs/preview-settings-en.png" alt="Cursor & Display Settings View" width="385" />
 </p>
 
 ---
 
-## 🚀 快速使用 · Quick Start
+## 🚀 Quick Start
 
-### 方式一：直接下载对应系统安装包（推荐）
-前往 **[Releases](https://github.com/Lergo55/meow-cursor/releases/latest)** 下载：
+### Option 1: Download Prebuilt Releases (Recommended)
+Grab the latest package for your OS from **[GitHub Releases](https://github.com/Lergo55/meow-cursor/releases/latest)**:
 
-| 平台 Platform | 文件 File | 说明 Notes |
+| Platform | Package | How to Run |
 | --- | --- | --- |
-| **Windows (x64)** | `MeowCursor-2.3.0-Portable.exe` | 绿色单文件免安装，双击即用 / Portable single-file EXE |
-| **macOS (Apple Silicon / Intel)** | `MeowCursor-2.3.0-macOS-arm64.dmg` / `x64.dmg` | 拖入 Applications 打开；未签名开源版首次打开可执行 `xattr -cr /Applications/MeowCursor.app` |
-| **Linux (x64)** | `MeowCursor-2.3.0-Linux-x64.AppImage` / `.deb` | `chmod +x *.AppImage && ./MeowCursor-*.AppImage` 或 `sudo apt install ./MeowCursor-*.deb` |
+| **Linux (x86_64 / amd64)** | `MeowCursor-2.3.1-Linux-x86_64.AppImage` / `MeowCursor-2.3.1-Linux-amd64.deb` | `chmod +x MeowCursor-*.AppImage && ./MeowCursor-*.AppImage` or `sudo apt install ./MeowCursor-*.deb` |
+| **Windows (x64)** | `MeowCursor-2.3.1-Portable.exe` | Double-click directly — portable single-file executable, no install needed |
+| **macOS (Apple Silicon / Intel)** | `MeowCursor-2.3.1-macOS-arm64.dmg` / `x64.dmg` | Drag to **Applications**. For unsigned open-source builds, run `xattr -cr /Applications/MeowCursor.app` if Gatekeeper warns |
 
-> **macOS 提示**：启用点击/滚轮互动与隐藏系统原指针需在「系统设置 → 隐私与安全性 → 辅助功能」勾选 **MeowCursor**。
+> **Linux Notes**: Full clicks, scroll, volume keys, and OS cursor hiding work natively on X11 / XWayland; pure Wayland sessions automatically switch to smooth 60Hz cursor-following mode (requires a desktop compositor for transparent overlays, enabled by default on GNOME/KDE).
 >
-> **Linux 提示**：X11 / XWayland 环境支持完整点击、滚轮、音量键与隐藏原指针；纯 Wayland 会话自动切换为 60Hz 光标跟随。
+> **macOS Permissions**: To enable click/scroll reactions and hiding the native macOS pointer, allow **MeowCursor** in *System Settings → Privacy & Security → Accessibility*.
 
-### 方式二：从源码运行 / 自行打包
+### Option 2: Run or Build From Source
 
-环境要求：Node.js 18+（Windows 自带 `csc.exe`；macOS 需 `xcode-select --install`；Linux 需 `sudo apt install -y build-essential libx11-dev libxi-dev libxfixes-dev`）。
+Prerequisites: **Node.js 18+**
+- **Linux**: X11 dev headers (`sudo apt install -y build-essential libx11-dev libxi-dev libxfixes-dev`).
+- **Windows**: Uses built-in `.NET Framework csc.exe` (no Visual Studio needed).
+- **macOS**: Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/Lergo55/meow-cursor.git
 cd meow-cursor
 npm install
 
-# 1. 自动编译当前系统的原生钩子助手（win-hook.exe / mac-hook / linux-hook）
+# 1. Compile the native input/cursor helper for your current OS
 npm run build:hook
 
-# 2. 开发模式启动
+# 2. Launch in development mode
 npm start
 
-# 3. 按当前系统打包安装包（输出到 dist/）
+# 3. Package distributables for your OS (output in dist/)
+npm run build:linux   # Linux x64 AppImage & DEB
 npm run build:win     # Windows Portable EXE
 npm run build:mac     # macOS arm64 + x64 DMG & ZIP
-npm run build:linux   # Linux x64 AppImage & DEB
 ```
 
-> 应急恢复系统原生鼠标：Windows 如遇极端情况指针异常，双击根目录 `restore-cursor.bat` 即可瞬间恢复；macOS / Linux 退出应用自动恢复。
+> **Emergency OS Cursor Recovery**: On Windows, if your native pointer is ever stuck hidden after an unexpected interruption, double-click `restore-cursor.bat` in the repo root (or click **Restore OS cursor now** in System settings). On macOS and Linux, quitting the app automatically restores the pointer.
 
 ---
 
-## 🌍 English Summary
+## 🇨🇳 简体中文说明
 
-Looking for the full English documentation? Read **[README_EN.md](README_EN.md)**!
-
-**MeowCursor** is a free, MIT-licensed, 100% offline desktop pet cursor companion for **Windows, macOS, and Linux**:
-- **22 studio 3D polymer-clay animals × 54 official 3D clay color looks** (`832` pre-baked sprites, `0.018 ms/frame` dirty-rect rendering)
-- **22 bespoke die-cut 3D clay cursor props** + **22 signature cursor interactions** (pounce, roll & hug, hook swat, butt wiggle, snow dive, bamboo roll, belly slide, tongue snap & more)
-- **Redesigned 3-column MeowCursor Studio UI** with a persistent live 3D ceramic pedestal stage, zero-scroll color preset bar, drag-and-drop custom pet import/export, `Alt + Shift + C` instant toggle, and automatic screenshot/screen-share hiding
-- Download ready-to-run builds for **Windows (`.exe`)**, **macOS (`arm64` / `x64` `.dmg` & `.zip`)**, and **Linux (`.AppImage` & `.deb`)** on **[GitHub Releases](https://github.com/Lergo55/meow-cursor/releases/latest)**.
+查看完整中文文档请前往 **[README_ZH.md](README_ZH.md)**。软件在中文系统环境下依然会自动默认显示简体中文界面，在非中文系统环境下自动回退为英文界面，并支持随时在界面左下角一键切换语言。
 
 ---
 
-## 📄 开源协议 · License
+## 📄 License
 
-本项目采用 **[MIT License](LICENSE)** 开源。
+Released under the **[MIT License](LICENSE)**.
